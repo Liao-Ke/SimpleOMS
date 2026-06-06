@@ -682,7 +682,7 @@ onMounted(() => {
 
 .orders-table {
   width: 100%;
-  min-width: 1450px;
+  min-width: 1610px;
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -704,11 +704,14 @@ onMounted(() => {
 }
 
 .orders-table tbody tr {
-  position: relative;
   transition: background-color 160ms ease;
 }
 
-.orders-table tbody tr::before {
+.orders-table tbody td:first-child {
+  position: relative;
+}
+
+.orders-table tbody td:first-child::before {
   position: absolute;
   top: 8px;
   bottom: 8px;
@@ -722,15 +725,18 @@ onMounted(() => {
   background: #fbfcf8;
 }
 
-.row-status--0::before {
+.orders-table tbody tr.row-status--0 td:first-child::before,
+.mobile-order.row-status--0::before {
   background: var(--oms-status-pending);
 }
 
-.row-status--1::before {
+.orders-table tbody tr.row-status--1 td:first-child::before,
+.mobile-order.row-status--1::before {
   background: var(--oms-status-done);
 }
 
-.row-status--2::before {
+.orders-table tbody tr.row-status--2 td:first-child::before,
+.mobile-order.row-status--2::before {
   background: var(--oms-status-cancelled);
 }
 
@@ -741,7 +747,7 @@ onMounted(() => {
 
 .orders-table th:nth-child(2),
 .orders-table td:nth-child(2) {
-  width: 180px;
+  width: 340px;
 }
 
 .orders-table th:nth-child(3),
