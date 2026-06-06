@@ -1,0 +1,4 @@
+logging:
+  level:
+    com.example.order: DEBUG
+    org.springframework.web: DEBUG
