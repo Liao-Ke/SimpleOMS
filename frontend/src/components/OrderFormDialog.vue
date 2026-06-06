@@ -155,6 +155,7 @@ watch(
 <template>
   <t-dialog
     v-model:visible="dialogVisible"
+    attach="body"
     :header="isEdit ? '编辑订单' : '新增订单'"
     width="520px"
     :footer="false"

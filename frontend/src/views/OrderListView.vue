@@ -517,6 +517,7 @@ onMounted(() => {
 
     <t-dialog
       v-model:visible="confirmVisible"
+      attach="body"
       :header="confirmConfig.header"
       width="420px"
       :confirm-btn="{ content: confirmConfig.button, theme: confirmConfig.theme, loading: confirming }"
