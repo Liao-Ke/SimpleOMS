@@ -792,28 +792,10 @@ onMounted(() => {
 }
 
 .row-actions {
-  position: sticky;
-  right: 0;
-  z-index: 1;
   justify-content: flex-end;
   flex-wrap: nowrap;
   min-width: 340px;
   white-space: nowrap;
-  background: var(--oms-bg-surface);
-  box-shadow: -10px 0 16px rgba(24, 34, 28, 0.06);
-}
-
-.action-head {
-  position: sticky;
-  right: 0;
-  z-index: 2;
-  min-width: 340px;
-  background: #f8faf6;
-  box-shadow: -10px 0 16px rgba(24, 34, 28, 0.06);
-}
-
-.orders-table tbody tr:hover .row-actions {
-  background: #fbfcf8;
 }
 
 .row-actions :deep(.t-button) {
