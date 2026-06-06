@@ -1,0 +1,41 @@
+:root {
+  --td-brand-color: var(--oms-brand);
+  --td-brand-color-hover: var(--oms-brand-hover);
+  --td-brand-color-active: var(--oms-brand-hover);
+  --td-brand-color-light: var(--oms-brand-soft);
+  --td-warning-color: var(--oms-status-pending);
+  --td-success-color: var(--oms-status-done);
+  --td-error-color: var(--oms-danger);
+  --td-radius-default: var(--oms-radius-sm);
+  --td-font-family: var(--oms-font-body);
+}
+
+.t-button {
+  cursor: pointer;
+}
+
+.t-button--theme-primary {
+  background-color: var(--oms-brand);
+  border-color: var(--oms-brand);
+}
+
+.t-button--theme-primary:hover {
+  background-color: var(--oms-brand-hover);
+  border-color: var(--oms-brand-hover);
+}
+
+.t-dialog,
+.t-drawer {
+  color: var(--oms-text-primary);
+}
+
+.t-dialog__ctx .t-dialog__header,
+.t-drawer__header {
+  font-weight: 600;
+}
+
+.t-input,
+.t-textarea,
+.t-input-number {
+  --td-brand-color: var(--oms-focus);
+}

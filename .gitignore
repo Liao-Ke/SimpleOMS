@@ -32,3 +32,6 @@ logs/
 
 # CodeGraph
 .codegraph/
+
+# Codex
+.codex

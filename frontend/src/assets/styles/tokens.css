@@ -1,0 +1,41 @@
+:root {
+  --oms-bg-page: #f4f6f2;
+  --oms-bg-surface: #ffffff;
+  --oms-bg-subtle: #eef2ec;
+  --oms-bg-raised: #fbfcf8;
+
+  --oms-text-primary: #18221c;
+  --oms-text-secondary: #516056;
+  --oms-text-muted: #7b867f;
+  --oms-text-inverse: #f8fbf5;
+
+  --oms-border-soft: #dce3d8;
+  --oms-border-strong: #aebbad;
+
+  --oms-brand: #0f5b49;
+  --oms-brand-hover: #0b4b3d;
+  --oms-brand-soft: #dceee7;
+
+  --oms-accent-money: #9a5b16;
+  --oms-accent-money-soft: #f2e4d1;
+
+  --oms-status-pending: #b87318;
+  --oms-status-pending-bg: #fff1d8;
+  --oms-status-done: #16875d;
+  --oms-status-done-bg: #ddf3e9;
+  --oms-status-cancelled: #8b3a32;
+  --oms-status-cancelled-bg: #f7dfdc;
+
+  --oms-danger: #b42318;
+  --oms-danger-bg: #fde2de;
+  --oms-focus: #2b7a67;
+
+  --oms-font-body: "Alibaba PuHuiTi 3.0", "MiSans", "Noto Sans SC", sans-serif;
+  --oms-font-number: "DIN 2014", "DIN Alternate", "Roboto Mono", monospace;
+
+  --oms-radius-xs: 2px;
+  --oms-radius-sm: 4px;
+  --oms-radius-md: 6px;
+  --oms-shadow-surface: 0 1px 2px rgba(24, 34, 28, 0.06);
+  --oms-shadow-popover: 0 12px 28px rgba(24, 34, 28, 0.14);
+}
