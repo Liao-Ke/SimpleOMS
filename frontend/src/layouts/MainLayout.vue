@@ -155,7 +155,10 @@ async function logout() {
 }
 
 .main-panel {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  min-height: 100vh;
 }
 
 .topbar {
@@ -212,7 +215,15 @@ async function logout() {
 }
 
 .content {
+  display: flex;
+  flex: 1;
+  min-height: calc(100vh - 56px);
   padding: 24px;
+}
+
+.content :deep(> *) {
+  flex: 1;
+  min-width: 0;
 }
 
 @media (max-width: 960px) {
@@ -244,6 +255,7 @@ async function logout() {
   }
 
   .content {
+    min-height: calc(100vh - 56px);
     padding: 16px;
   }
 }
@@ -283,6 +295,10 @@ async function logout() {
   .topbar-actions {
     flex-wrap: wrap;
     justify-content: flex-end;
+  }
+
+  .content {
+    min-height: auto;
   }
 }
 </style>

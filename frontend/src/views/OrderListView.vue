@@ -538,7 +538,9 @@ onMounted(() => {
 <style scoped>
 .orders-page {
   display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   gap: 16px;
+  min-height: 100%;
   animation: page-in 160ms ease-out both;
 }
 
@@ -584,6 +586,9 @@ onMounted(() => {
 }
 
 .workspace {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   overflow: hidden;
   background: var(--oms-bg-surface);
   border: 1px solid var(--oms-border-soft);
@@ -654,6 +659,7 @@ onMounted(() => {
 }
 
 .table-region {
+  flex: 1;
   min-height: 430px;
   transition: opacity 160ms ease;
 }
@@ -669,6 +675,7 @@ onMounted(() => {
 }
 
 .desktop-table-wrap {
+  min-height: 100%;
   overflow-x: auto;
 }
 
