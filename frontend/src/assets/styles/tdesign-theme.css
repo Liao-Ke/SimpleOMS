@@ -39,3 +39,32 @@
 .t-input-number {
   --td-brand-color: var(--oms-focus);
 }
+
+.oms-product-select-popup .t-select-option {
+  align-items: flex-start;
+  height: auto;
+  min-height: 56px;
+  padding: 8px 12px;
+}
+
+.oms-product-select-popup .t-select-option > span {
+  width: 100%;
+  overflow: visible;
+  white-space: normal;
+}
+
+.oms-product-select-popup .product-option {
+  display: grid;
+  gap: 4px;
+  line-height: 1.35;
+}
+
+.oms-product-select-popup .product-option span {
+  color: var(--oms-text-primary);
+  font-weight: 600;
+}
+
+.oms-product-select-popup .product-option small {
+  color: var(--oms-text-muted);
+  font-family: var(--oms-font-number);
+}

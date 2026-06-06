@@ -174,6 +174,7 @@ watch(
           v-model="form.productId"
           :loading="productsLoading"
           placeholder="请选择产品"
+          :popup-props="{ overlayClassName: 'oms-product-select-popup' }"
           clearable
           filterable
         >
