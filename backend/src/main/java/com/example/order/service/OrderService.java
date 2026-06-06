@@ -2,11 +2,10 @@ package com.example.order.service;
 
 import com.example.order.common.Result;
 import com.example.order.dto.*;
-import org.springframework.data.domain.Page;
 
 public interface OrderService {
 
-    Result<Page<OrderVO>> listOrders(OrderQueryRequest query);
+    Result<PageResult<OrderVO>> listOrders(OrderQueryRequest query);
 
     Result<OrderVO> getOrder(Long id);
 

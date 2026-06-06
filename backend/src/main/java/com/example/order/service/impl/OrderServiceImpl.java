@@ -72,7 +72,7 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional(readOnly = true)
-    public Result<Page<OrderVO>> listOrders(OrderQueryRequest query) {
+    public Result<PageResult<OrderVO>> listOrders(OrderQueryRequest query) {
         Long currentUserId = getCurrentUserId();
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -117,7 +117,7 @@ public class OrderServiceImpl implements OrderService {
                 .collect(Collectors.toList());
 
         Page<OrderVO> result = new PageImpl<>(voList, pageable, page.getTotalElements());
-        return Result.ok(result);
+        return Result.ok(PageResult.of(result));
     }
 
     @Override

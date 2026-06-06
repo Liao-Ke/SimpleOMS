@@ -6,7 +6,6 @@ import com.example.order.dto.*;
 import com.example.order.service.OrderService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -18,7 +17,7 @@ public class OrderController {
     private final OrderService orderService;
 
     @GetMapping
-    public Result<Page<OrderVO>> listOrders(OrderQueryRequest query) {
+    public Result<PageResult<OrderVO>> listOrders(OrderQueryRequest query) {
         return orderService.listOrders(query);
     }
 
