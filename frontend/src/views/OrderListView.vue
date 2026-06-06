@@ -21,10 +21,21 @@ import { ApiBusinessError } from '@/api/types'
 import OrderDetailDrawer from '@/components/OrderDetailDrawer.vue'
 import OrderFormDialog from '@/components/OrderFormDialog.vue'
 import StatusTag from '@/components/StatusTag.vue'
-import { formatDateRangeValue, formatMoney } from '@/utils/format'
+import { formatDateRangeValue, formatDateTime, formatMoney } from '@/utils/format'
 
 type FormMode = 'create' | 'edit'
 type ConfirmAction = 'delete' | 'complete' | 'cancel'
+type CompatibleOrderPage = Partial<PageResult<OrderRecord>> & {
+  records?: OrderRecord[]
+  content?: OrderRecord[]
+  total?: number
+  totalElements?: number
+  size?: number
+  current?: number
+  pages?: number
+  totalPages?: number
+  number?: number
+}
 
 const filters = reactive<{
   productName: string
@@ -73,6 +84,8 @@ const statusOptions = [
   { label: '已完成', value: 1 },
   { label: '已取消', value: 2 },
 ]
+
+const orderRows = computed(() => (Array.isArray(listState.records) ? listState.records : []))
 
 const confirmConfig = computed(() => {
   const order = activeOrder.value
@@ -125,6 +138,22 @@ function updateRefreshTime() {
   lastRefreshAt.value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
 }
 
+function normalizePageResult(data: CompatibleOrderPage) {
+  const records = Array.isArray(data.records) ? data.records : Array.isArray(data.content) ? data.content : []
+  const total = Number(data.total ?? data.totalElements ?? records.length)
+  const size = Number(data.size ?? page.pageSize)
+  const current = Number(data.current ?? (typeof data.number === 'number' ? data.number + 1 : page.current))
+  const pages = Number(data.pages ?? data.totalPages ?? Math.ceil(total / Math.max(size, 1)))
+
+  return {
+    records,
+    total,
+    size,
+    current,
+    pages,
+  }
+}
+
 async function fetchOrders(options: { keepPage?: boolean } = {}) {
   if (!options.keepPage) {
     page.current = 1
@@ -134,7 +163,7 @@ async function fetchOrders(options: { keepPage?: boolean } = {}) {
   loadError.value = ''
 
   try {
-    const data = await listOrdersApi(buildQuery())
+    const data = normalizePageResult(await listOrdersApi(buildQuery()))
     listState.records = data.records
     listState.total = data.total
     listState.size = data.size
@@ -243,7 +272,7 @@ async function runConfirmAction() {
     confirmVisible.value = false
     detailVisible.value = false
 
-    if (confirmAction.value === 'delete' && listState.records.length === 1 && page.current > 1) {
+    if (confirmAction.value === 'delete' && orderRows.value.length === 1 && page.current > 1) {
       page.current -= 1
     }
 
@@ -376,7 +405,7 @@ onMounted(() => {
           <t-button theme="primary" @click="fetchOrders({ keepPage: true })">重新加载</t-button>
         </div>
 
-        <div v-else-if="!listState.records.length" class="empty-state">
+        <div v-else-if="!orderRows.length" class="empty-state">
           <ViewListIcon class="empty-icon" />
           <strong>暂无订单</strong>
           <p>当前筛选条件下没有订单记录。</p>
@@ -400,15 +429,15 @@ onMounted(() => {
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="order in listState.records" :key="order.id" :class="`row-status--${order.status}`">
+                <tr v-for="order in orderRows" :key="order.id" :class="`row-status--${order.status}`">
                   <td class="number-text order-no" :title="order.orderNo">{{ order.orderNo }}</td>
                   <td class="product-name" :title="order.productName">{{ order.productName }}</td>
                   <td class="number-text align-right">{{ formatMoney(order.unitPrice) }}</td>
                   <td class="number-text align-center">{{ order.quantity }}</td>
                   <td class="money-text align-right">{{ formatMoney(order.totalAmount) }}</td>
                   <td><StatusTag :status="order.status" :text="order.statusText" /></td>
-                  <td class="number-text time-cell">{{ order.createTime }}</td>
-                  <td class="number-text time-cell">{{ order.updateTime }}</td>
+                  <td class="number-text time-cell">{{ formatDateTime(order.createTime) }}</td>
+                  <td class="number-text time-cell">{{ formatDateTime(order.updateTime) }}</td>
                   <td class="row-actions">
                     <t-button variant="text" size="small" @click="openDetail(order)">详情</t-button>
                     <t-button v-if="canEdit(order)" variant="text" size="small" @click="openEditDialog(order)">
@@ -439,7 +468,7 @@ onMounted(() => {
           </div>
 
           <div class="mobile-list">
-            <article v-for="order in listState.records" :key="order.id" class="mobile-order" :class="`row-status--${order.status}`">
+            <article v-for="order in orderRows" :key="order.id" class="mobile-order" :class="`row-status--${order.status}`">
               <div class="mobile-order__head">
                 <span class="number-text">{{ order.orderNo }}</span>
                 <StatusTag :status="order.status" :text="order.statusText" />
@@ -449,7 +478,7 @@ onMounted(() => {
                 <span>数量 <b class="number-text">{{ order.quantity }}</b></span>
                 <span class="money-text">{{ formatMoney(order.totalAmount) }}</span>
               </div>
-              <p class="number-text">{{ order.createTime }}</p>
+              <p class="number-text">{{ formatDateTime(order.createTime) }}</p>
               <div class="mobile-order__actions">
                 <t-button variant="text" size="small" @click="openDetail(order)">详情</t-button>
                 <t-button v-if="canEdit(order)" variant="text" size="small" @click="openEditDialog(order)">编辑</t-button>
