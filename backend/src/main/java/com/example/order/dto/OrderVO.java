@@ -1,0 +1,25 @@
+package com.example.order.dto;
+
+import lombok.Data;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+@Data
+public class OrderVO {
+
+    private Long id;
+    private String orderNo;
+    private Long userId;
+    private String username;
+    private Long productId;
+    private String productName;
+    private BigDecimal unitPrice;
+    private Integer quantity;
+    private BigDecimal totalAmount;
+    private String address;
+    private Integer status;
+    private String statusText;
+    private LocalDateTime createTime;
+    private LocalDateTime updateTime;
+}
