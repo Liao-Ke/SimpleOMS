@@ -674,7 +674,7 @@ onMounted(() => {
 
 .orders-table {
   width: 100%;
-  min-width: 1180px;
+  min-width: 1450px;
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -765,7 +765,7 @@ onMounted(() => {
 
 .orders-table th:nth-child(9),
 .orders-table td:nth-child(9) {
-  width: 250px;
+  width: 340px;
 }
 
 .align-right {
@@ -785,7 +785,39 @@ onMounted(() => {
 }
 
 .row-actions {
+  position: sticky;
+  right: 0;
+  z-index: 1;
   justify-content: flex-end;
+  flex-wrap: nowrap;
+  min-width: 340px;
+  white-space: nowrap;
+  background: var(--oms-bg-surface);
+  box-shadow: -10px 0 16px rgba(24, 34, 28, 0.06);
+}
+
+.action-head {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  min-width: 340px;
+  background: #f8faf6;
+  box-shadow: -10px 0 16px rgba(24, 34, 28, 0.06);
+}
+
+.orders-table tbody tr:hover .row-actions {
+  background: #fbfcf8;
+}
+
+.row-actions :deep(.t-button) {
+  flex: 0 0 auto;
+  min-width: max-content;
+}
+
+.row-actions :deep(.t-button__text) {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
 }
 
 .mobile-list {
