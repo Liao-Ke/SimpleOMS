@@ -1,0 +1,70 @@
+:root {
+  --td-brand-color: var(--oms-brand);
+  --td-brand-color-hover: var(--oms-brand-hover);
+  --td-brand-color-active: var(--oms-brand-hover);
+  --td-brand-color-light: var(--oms-brand-soft);
+  --td-warning-color: var(--oms-status-pending);
+  --td-success-color: var(--oms-status-done);
+  --td-error-color: var(--oms-danger);
+  --td-radius-default: var(--oms-radius-sm);
+  --td-font-family: var(--oms-font-body);
+}
+
+.t-button {
+  cursor: pointer;
+}
+
+.t-button--theme-primary {
+  background-color: var(--oms-brand);
+  border-color: var(--oms-brand);
+}
+
+.t-button--theme-primary:hover {
+  background-color: var(--oms-brand-hover);
+  border-color: var(--oms-brand-hover);
+}
+
+.t-dialog,
+.t-drawer {
+  color: var(--oms-text-primary);
+}
+
+.t-dialog__ctx .t-dialog__header,
+.t-drawer__header {
+  font-weight: 600;
+}
+
+.t-input,
+.t-textarea,
+.t-input-number {
+  --td-brand-color: var(--oms-focus);
+}
+
+.oms-product-select-popup .t-select-option {
+  align-items: flex-start;
+  height: auto;
+  min-height: 56px;
+  padding: 8px 12px;
+}
+
+.oms-product-select-popup .t-select-option > span {
+  width: 100%;
+  overflow: visible;
+  white-space: normal;
+}
+
+.oms-product-select-popup .product-option {
+  display: grid;
+  gap: 4px;
+  line-height: 1.35;
+}
+
+.oms-product-select-popup .product-option span {
+  color: var(--oms-text-primary);
+  font-weight: 600;
+}
+
+.oms-product-select-popup .product-option small {
+  color: var(--oms-text-muted);
+  font-family: var(--oms-font-number);
+}
