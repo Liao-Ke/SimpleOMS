@@ -96,3 +96,17 @@ pnpm build                            # 生产构建
 ## MCP 工具
 
 已配置 `chrome-devtools` 和 `tdesign-mcp-server`（TDesign 组件文档查询）。
+
+## Agent skills
+
+### Issue tracker
+
+本仓库的需求、缺陷和 PRD 统一记录在 GitHub Issues 中。Multica 作为 agent 执行层，在 GitHub issue 完成 triage 后使用。详见 `docs/agents/issue-tracker.md`。
+
+### Triage labels
+
+GitHub label 使用面向 triage 和 Multica 交接的命名，避免把 GitHub label 与 Multica 运行状态混用。详见 `docs/agents/triage-labels.md`。
+
+### Domain docs
+
+本仓库使用 single-context 的领域文档布局。详见 `docs/agents/domain.md`。
