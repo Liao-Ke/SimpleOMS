@@ -70,6 +70,22 @@ public class OrderServiceImpl implements OrderService {
         return vo;
     }
 
+    private Product getProductForUpdate(Long productId) {
+        return productRepository.findByIdForUpdate(productId)
+                .orElseThrow(() -> new BusinessException(404, "产品不存在"));
+    }
+
+    private void deductStock(Product product, int quantity) {
+        if (product.getStock() < quantity) {
+            throw new BusinessException(409, "产品库存不足");
+        }
+        product.setStock(product.getStock() - quantity);
+    }
+
+    private void restoreStock(Product product, int quantity) {
+        product.setStock(product.getStock() + quantity);
+    }
+
     @Override
     @Transactional(readOnly = true)
     public Result<PageResult<OrderVO>> listOrders(OrderQueryRequest query) {
@@ -148,11 +164,12 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    @Transactional
     public Result<?> createOrder(OrderCreateRequest request) {
         Long currentUserId = getCurrentUserId();
 
-        Product product = productRepository.findById(request.getProductId())
-                .orElseThrow(() -> new BusinessException(404, "产品不存在"));
+        Product product = getProductForUpdate(request.getProductId());
+        deductStock(product, request.getQuantity());
 
         User user = userRepository.findById(currentUserId).orElseThrow();
 
@@ -174,10 +191,11 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    @Transactional
     public Result<?> updateOrder(Long id, OrderUpdateRequest request) {
         Long currentUserId = getCurrentUserId();
 
-        Order order = orderRepository.findById(id)
+        Order order = orderRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new BusinessException(404, "订单不存在"));
 
         if (!order.getUser().getId().equals(currentUserId)) {
@@ -186,6 +204,14 @@ public class OrderServiceImpl implements OrderService {
 
         if (order.getStatus() != OrderStatusEnum.PENDING) {
             throw new BusinessException(409, "仅待处理状态的订单可修改");
+        }
+
+        Product product = getProductForUpdate(order.getProduct().getId());
+        int quantityDelta = request.getQuantity() - order.getQuantity();
+        if (quantityDelta > 0) {
+            deductStock(product, quantityDelta);
+        } else if (quantityDelta < 0) {
+            restoreStock(product, -quantityDelta);
         }
 
         order.setQuantity(request.getQuantity());
@@ -200,11 +226,12 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
+    @Transactional
     public Result<?> deleteOrder(Long id) {
         Long currentUserId = getCurrentUserId();
         boolean isAdmin = StpUtil.hasRole("ADMIN");
 
-        Order order = orderRepository.findById(id)
+        Order order = orderRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new BusinessException(404, "订单不存在"));
 
         if (!isAdmin && !order.getUser().getId().equals(currentUserId)) {
@@ -215,17 +242,23 @@ public class OrderServiceImpl implements OrderService {
             throw new BusinessException(409, "已完成订单不可删除");
         }
 
+        if (order.getStatus() == OrderStatusEnum.PENDING) {
+            Product product = getProductForUpdate(order.getProduct().getId());
+            restoreStock(product, order.getQuantity());
+        }
+
         orderRepository.delete(order);
 
         return Result.ok("订单删除成功", null);
     }
 
     @Override
+    @Transactional
     public Result<?> changeStatus(Long id, OrderStatusRequest request) {
         Long currentUserId = getCurrentUserId();
         boolean isAdmin = StpUtil.hasRole("ADMIN");
 
-        Order order = orderRepository.findById(id)
+        Order order = orderRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new BusinessException(404, "订单不存在"));
 
         if (!isAdmin && !order.getUser().getId().equals(currentUserId)) {
@@ -242,6 +275,10 @@ public class OrderServiceImpl implements OrderService {
         }
 
         OrderStatusEnum newStatus = OrderStatusEnum.getByCode(targetStatus);
+        if (newStatus == OrderStatusEnum.CANCELLED) {
+            Product product = getProductForUpdate(order.getProduct().getId());
+            restoreStock(product, order.getQuantity());
+        }
         order.setStatus(newStatus);
 
         orderRepository.save(order);

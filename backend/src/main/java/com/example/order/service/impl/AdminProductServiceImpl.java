@@ -15,6 +15,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -73,6 +74,7 @@ public class AdminProductServiceImpl implements AdminProductService {
     }
 
     @Override
+    @Transactional
     public Result<ProductVO> createProduct(ProductCreateRequest dto) {
         Product product = new Product();
         product.setName(dto.getName());
@@ -85,8 +87,9 @@ public class AdminProductServiceImpl implements AdminProductService {
     }
 
     @Override
+    @Transactional
     public Result<ProductVO> updateProduct(Long id, ProductUpdateRequest dto) {
-        Product product = productRepository.findById(id)
+        Product product = productRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new BusinessException(404, "产品不存在"));
 
         if (dto.getName() != null) {
@@ -107,16 +110,16 @@ public class AdminProductServiceImpl implements AdminProductService {
     }
 
     @Override
+    @Transactional
     public Result<?> deleteProduct(Long id) {
-        if (!productRepository.existsById(id)) {
-            throw new BusinessException(404, "产品不存在");
-        }
+        Product product = productRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new BusinessException(404, "产品不存在"));
 
         if (orderRepository.existsByProductId(id)) {
             throw new BusinessException(409, "该产品已被订单引用，无法删除");
         }
 
-        productRepository.deleteById(id);
+        productRepository.delete(product);
         return Result.ok("产品删除成功", null);
     }
 }
