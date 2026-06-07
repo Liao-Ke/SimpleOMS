@@ -2,12 +2,19 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { AddIcon, DeleteIcon, EditIcon, RefreshIcon, SearchIcon, ViewListIcon } from 'tdesign-icons-vue-next'
-import { createProduct, deleteProduct, listProductsApi, updateProduct } from '@/api/products'
-import type { Product } from '@/api/types'
+import { createProduct, deleteProduct, listAdminProductsApi, updateProduct } from '@/api/products'
+import type { PageResult, Product } from '@/api/types'
 import { ApiBusinessError } from '@/api/types'
 import { formatDateTime, formatMoney } from '@/utils/format'
 
-const products = ref<Product[]>([])
+const listState = reactive<PageResult<Product>>({
+  records: [],
+  total: 0,
+  size: 10,
+  current: 1,
+  pages: 0,
+})
+
 const loading = ref(false)
 const initialLoaded = ref(false)
 const loadError = ref('')
@@ -39,16 +46,7 @@ const fieldError = reactive({
 })
 
 const dialogTitle = computed(() => (dialogMode.value === 'create' ? '新增产品' : '编辑产品'))
-
-const filteredProducts = computed(() => {
-  if (!searchKeyword.value.trim()) return products.value
-  return products.value.filter((p) => p.name.toLowerCase().includes(searchKeyword.value.trim().toLowerCase()))
-})
-
-const pagedProducts = computed(() => {
-  const start = (page.current - 1) * page.pageSize
-  return filteredProducts.value.slice(start, start + page.pageSize)
-})
+const productRows = computed(() => (Array.isArray(listState.records) ? listState.records : []))
 
 function updateRefreshTime() {
   const now = new Date()
@@ -56,15 +54,29 @@ function updateRefreshTime() {
   lastRefreshAt.value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
 }
 
-async function fetchProducts() {
+async function fetchProducts(options: { keepPage?: boolean } = {}) {
+  if (!options.keepPage) page.current = 1
+
   loading.value = true
   loadError.value = ''
 
   try {
-    products.value = await listProductsApi()
+    const data = await listAdminProductsApi({
+      page: page.current,
+      size: page.pageSize,
+      keyword: searchKeyword.value.trim() || undefined,
+    })
+
+    listState.records = data.records
+    listState.total = data.total
+    listState.size = data.size
+    listState.current = data.current
+    listState.pages = data.pages
+    page.current = data.current
+    page.pageSize = data.size
+
     initialLoaded.value = true
     updateRefreshTime()
-    page.current = 1
   } catch (error) {
     const message = error instanceof Error ? error.message : '产品列表加载失败'
     loadError.value = message
@@ -182,7 +194,12 @@ async function runDelete() {
     await deleteProduct(activeProduct.value.id)
     MessagePlugin.success('产品删除成功')
     confirmDelete.value = false
-    await fetchProducts()
+
+    if (productRows.value.length === 1 && page.current > 1) {
+      page.current -= 1
+    }
+
+    await fetchProducts({ keepPage: true })
   } catch (error) {
     if (error instanceof ApiBusinessError && error.code === 409) {
       MessagePlugin.warning(error.message)
@@ -199,10 +216,12 @@ async function runDelete() {
 function onPageChange(pageInfo: { current: number; pageSize: number }) {
   page.current = pageInfo.current
   page.pageSize = pageInfo.pageSize
+  fetchProducts({ keepPage: true })
 }
 
 function onSearch() {
   page.current = 1
+  fetchProducts()
 }
 
 onMounted(() => {
@@ -253,7 +272,7 @@ onMounted(() => {
 
       <div class="list-summary">
         <div>
-          <strong class="number-text">共 {{ filteredProducts.length }} 条</strong>
+          <strong class="number-text">共 {{ listState.total }} 条</strong>
           <span>每页 {{ page.pageSize }} 条</span>
           <span v-if="lastRefreshAt">最近刷新：{{ lastRefreshAt }}</span>
         </div>
@@ -274,7 +293,7 @@ onMounted(() => {
           <t-button theme="primary" @click="fetchProducts">重新加载</t-button>
         </div>
 
-        <div v-else-if="!pagedProducts.length" class="empty-state">
+        <div v-else-if="!productRows.length" class="empty-state">
           <ViewListIcon class="empty-icon" />
           <strong>暂无产品</strong>
           <p>当前筛选条件下没有产品记录。</p>
@@ -296,7 +315,7 @@ onMounted(() => {
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="product in pagedProducts" :key="product.id">
+                <tr v-for="product in productRows" :key="product.id">
                   <td class="number-text">{{ product.id }}</td>
                   <td class="cell-title">{{ product.name }}</td>
                   <td class="number-text align-right">{{ formatMoney(product.price) }}</td>
@@ -319,7 +338,7 @@ onMounted(() => {
           </div>
 
           <div class="mobile-list">
-            <article v-for="product in pagedProducts" :key="product.id" class="mobile-card">
+            <article v-for="product in productRows" :key="product.id" class="mobile-card">
               <div class="mobile-card__head">
                 <span class="number-text">#{{ product.id }}</span>
                 <strong>{{ product.name }}</strong>
@@ -338,11 +357,11 @@ onMounted(() => {
         </template>
       </div>
 
-      <div v-if="filteredProducts.length > 0" class="pagination-row">
+      <div v-if="listState.total > 0" class="pagination-row">
         <t-pagination
           :current="page.current"
           :page-size="page.pageSize"
-          :total="filteredProducts.length"
+          :total="listState.total"
           :page-size-options="[10, 20, 50]"
           show-jumper
           @change="onPageChange"

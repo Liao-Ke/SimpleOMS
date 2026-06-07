@@ -11,6 +11,8 @@ public class OrderQueryRequest {
     private Integer status;
     private String startTime;
     private String endTime;
+    private Long userId;
+    private String username;
 
     public int getPage() {
         return page <= 0 ? 1 : page;

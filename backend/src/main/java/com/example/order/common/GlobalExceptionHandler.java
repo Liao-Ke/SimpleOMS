@@ -1,8 +1,10 @@
 package com.example.order.common;
 
 import cn.dev33.satoken.exception.NotLoginException;
+import cn.dev33.satoken.exception.NotRoleException;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -27,10 +29,22 @@ public class GlobalExceptionHandler {
         return Result.fail(400, fieldError.getDefaultMessage());
     }
 
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public Result<?> handleHttpMessageNotReadableException(HttpMessageNotReadableException e) {
+        return Result.fail(400, "请求体格式错误");
+    }
+
     @ExceptionHandler(NotLoginException.class)
     @ResponseStatus(HttpStatus.UNAUTHORIZED)
     public Result<?> handleNotLoginException(NotLoginException e) {
         return Result.fail(401, "未登录或 token 已过期");
+    }
+
+    @ExceptionHandler(NotRoleException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public Result<?> handleNotRoleException(NotRoleException e) {
+        return Result.fail(403, "无权限访问管理员接口");
     }
 
     @ExceptionHandler(BusinessException.class)

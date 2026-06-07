@@ -74,12 +74,15 @@ public class OrderServiceImpl implements OrderService {
     @Transactional(readOnly = true)
     public Result<PageResult<OrderVO>> listOrders(OrderQueryRequest query) {
         Long currentUserId = getCurrentUserId();
+        boolean isAdmin = StpUtil.hasRole("ADMIN");
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
         Specification<Order> spec = (root, cq, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
-            predicates.add(cb.equal(root.get("user").get("id"), currentUserId));
+            if (!isAdmin) {
+                predicates.add(cb.equal(root.get("user").get("id"), currentUserId));
+            }
 
             if (query.getProductName() != null && !query.getProductName().isBlank()) {
                 predicates.add(cb.like(root.get("product").get("name"), "%" + query.getProductName() + "%"));
@@ -87,6 +90,15 @@ public class OrderServiceImpl implements OrderService {
 
             if (query.getStatus() != null) {
                 predicates.add(cb.equal(root.get("status"), OrderStatusEnum.getByCode(query.getStatus())));
+            }
+
+            if (isAdmin) {
+                if (query.getUserId() != null) {
+                    predicates.add(cb.equal(root.get("user").get("id"), query.getUserId()));
+                }
+                if (query.getUsername() != null && !query.getUsername().isBlank()) {
+                    predicates.add(cb.like(root.get("user").get("username"), "%" + query.getUsername() + "%"));
+                }
             }
 
             try {
@@ -124,10 +136,11 @@ public class OrderServiceImpl implements OrderService {
     @Transactional(readOnly = true)
     public Result<OrderVO> getOrder(Long id) {
         Long currentUserId = getCurrentUserId();
+        boolean isAdmin = StpUtil.hasRole("ADMIN");
         Order order = orderRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(404, "订单不存在"));
 
-        if (!order.getUser().getId().equals(currentUserId)) {
+        if (!isAdmin && !order.getUser().getId().equals(currentUserId)) {
             throw new BusinessException(403, "无权访问此订单");
         }
 
@@ -189,11 +202,12 @@ public class OrderServiceImpl implements OrderService {
     @Override
     public Result<?> deleteOrder(Long id) {
         Long currentUserId = getCurrentUserId();
+        boolean isAdmin = StpUtil.hasRole("ADMIN");
 
         Order order = orderRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(404, "订单不存在"));
 
-        if (!order.getUser().getId().equals(currentUserId)) {
+        if (!isAdmin && !order.getUser().getId().equals(currentUserId)) {
             throw new BusinessException(403, "无权操作此订单");
         }
 
@@ -209,11 +223,12 @@ public class OrderServiceImpl implements OrderService {
     @Override
     public Result<?> changeStatus(Long id, OrderStatusRequest request) {
         Long currentUserId = getCurrentUserId();
+        boolean isAdmin = StpUtil.hasRole("ADMIN");
 
         Order order = orderRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(404, "订单不存在"));
 
-        if (!order.getUser().getId().equals(currentUserId)) {
+        if (!isAdmin && !order.getUser().getId().equals(currentUserId)) {
             throw new BusinessException(403, "无权操作此订单");
         }
 

@@ -34,10 +34,14 @@ type CompatibleOrderPage = Partial<PageResult<OrderRecord>> & {
 }
 
 const filters = reactive<{
+  username: string
+  userId: string
   productName: string
   status: OrderStatus | ''
   dateRange: [string, string] | []
 }>({
+  username: '',
+  userId: '',
   productName: '',
   status: '',
   dateRange: [],
@@ -111,12 +115,30 @@ const confirmConfig = computed(() => {
   }
 })
 
-function buildQuery() {
+function resolveUserId() {
+  const value = filters.userId.trim()
+
+  if (!value) {
+    return undefined
+  }
+
+  const parsed = Number(value)
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    MessagePlugin.warning('用户 ID 必须为正整数')
+    return null
+  }
+
+  return parsed
+}
+
+function buildQuery(userId?: number) {
   const [startTime, endTime] = filters.dateRange
 
   return {
     page: page.current,
     size: page.pageSize,
+    username: filters.username.trim() || undefined,
+    userId,
     productName: filters.productName.trim() || undefined,
     status: filters.status === '' ? undefined : filters.status,
     startTime: startTime || undefined,
@@ -151,11 +173,16 @@ async function fetchOrders(options: { keepPage?: boolean } = {}) {
     page.current = 1
   }
 
+  const userId = resolveUserId()
+  if (userId === null) {
+    return
+  }
+
   loading.value = true
   loadError.value = ''
 
   try {
-    const data = normalizePageResult(await getAllOrders(buildQuery()))
+    const data = normalizePageResult(await getAllOrders(buildQuery(userId)))
     listState.records = data.records
     listState.total = data.total
     listState.size = data.size
@@ -175,6 +202,8 @@ async function fetchOrders(options: { keepPage?: boolean } = {}) {
 }
 
 function resetFilters() {
+  filters.username = ''
+  filters.userId = ''
   filters.productName = ''
   filters.status = ''
   filters.dateRange = []
@@ -292,6 +321,32 @@ onMounted(() => {
 
     <div class="workspace">
       <form class="filter-bar" @submit.prevent="fetchOrders()">
+        <label class="filter-field" for="order-username">
+          <span>用户名</span>
+          <t-input
+            id="order-username"
+            v-model="filters.username"
+            clearable
+            placeholder="请输入用户名"
+            @enter="fetchOrders()"
+          >
+            <template #prefixIcon>
+              <SearchIcon />
+            </template>
+          </t-input>
+        </label>
+
+        <label class="filter-field" for="order-user-id">
+          <span>用户 ID</span>
+          <t-input
+            id="order-user-id"
+            v-model="filters.userId"
+            clearable
+            placeholder="请输入用户 ID"
+            @enter="fetchOrders()"
+          />
+        </label>
+
         <label class="filter-field filter-field--keyword" for="product-name">
           <span>产品名称</span>
           <t-input
@@ -541,7 +596,13 @@ onMounted(() => {
 
 .filter-bar {
   display: grid;
-  grid-template-columns: minmax(220px, 1.2fr) minmax(160px, 0.7fr) minmax(320px, 1.4fr) auto;
+  grid-template-columns:
+    minmax(180px, 0.9fr)
+    minmax(132px, 0.6fr)
+    minmax(220px, 1.1fr)
+    minmax(150px, 0.7fr)
+    minmax(300px, 1.4fr)
+    auto;
   gap: 12px;
   align-items: end;
   padding: 16px;

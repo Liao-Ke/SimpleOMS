@@ -24,6 +24,10 @@ public class AuthServiceImpl implements AuthService {
         User user = userRepository.findByUsername(request.getUsername())
                 .orElseThrow(() -> new BusinessException(401, "用户名或密码错误"));
 
+        if (!user.getEnabled()) {
+            throw new BusinessException(403, "账号已被禁用");
+        }
+
         BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
         if (!encoder.matches(request.getPassword(), user.getPassword())) {
             throw new BusinessException(401, "用户名或密码错误");
@@ -34,7 +38,11 @@ public class AuthServiceImpl implements AuthService {
 
         return Result.ok("登录成功", Map.of(
                 "token", tokenValue,
-                "user", Map.of("id", user.getId(), "username", user.getUsername())
+                "user", Map.of(
+                        "id", user.getId(),
+                        "username", user.getUsername(),
+                        "role", user.getRole().name()
+                )
         ));
     }
 

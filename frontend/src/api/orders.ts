@@ -45,3 +45,9 @@ export function changeOrderStatusApi(id: number, payload: OrderStatusPayload) {
     body: payload,
   }))
 }
+
+export function getAllOrders(params: OrderQueryParams) {
+  return unwrap(request<ApiResult<PageResult<OrderRecord>>>('/orders', {
+    query: params,
+  }))
+}

@@ -1,4 +1,4 @@
-import type { LoginResponse, UserInfo } from '@/api/types'
+import type { LoginResponse, UserInfo, UserRole } from '@/api/types'
 
 const TOKEN_KEY = 'simpleoms_token'
 const USER_KEY = 'simpleoms_user'
@@ -34,4 +34,12 @@ export function clearAuth() {
 
 export function isLoggedIn() {
   return Boolean(getToken())
+}
+
+export function isAdmin(): boolean {
+  return getUser()?.role === 'ADMIN'
+}
+
+export function hasRole(role: UserRole): boolean {
+  return getUser()?.role === role
 }

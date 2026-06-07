@@ -1,9 +1,13 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { isLoggedIn } from '@/stores/auth'
+import { isAdmin, isLoggedIn } from '@/stores/auth'
 import MainLayout from '@/layouts/MainLayout.vue'
 import LoginView from '@/views/LoginView.vue'
 import NotFoundView from '@/views/NotFoundView.vue'
+import ForbiddenView from '@/views/ForbiddenView.vue'
 import OrderListView from '@/views/OrderListView.vue'
+import ProductListView from '@/views/admin/ProductListView.vue'
+import UserListView from '@/views/admin/UserListView.vue'
+import AdminOrderListView from '@/views/admin/AdminOrderListView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -27,8 +31,32 @@ const router = createRouter({
           path: 'orders',
           name: 'orders',
           component: OrderListView,
+          meta: { title: '订单列表' },
+        },
+        {
+          path: 'admin/products',
+          name: 'admin-products',
+          component: ProductListView,
+          meta: { requiresAdmin: true, title: '产品管理' },
+        },
+        {
+          path: 'admin/users',
+          name: 'admin-users',
+          component: UserListView,
+          meta: { requiresAdmin: true, title: '用户管理' },
+        },
+        {
+          path: 'admin/orders',
+          name: 'admin-orders',
+          component: AdminOrderListView,
+          meta: { requiresAdmin: true, title: '全站订单' },
         },
       ],
+    },
+    {
+      path: '/forbidden',
+      name: 'forbidden',
+      component: ForbiddenView,
     },
     {
       path: '/:pathMatch(.*)*',
@@ -47,6 +75,10 @@ router.beforeEach((to) => {
 
   if (to.meta.guestOnly && loggedIn) {
     return { name: 'orders' }
+  }
+
+  if (to.meta.requiresAdmin && !isAdmin()) {
+    return { name: 'forbidden' }
   }
 
   return true

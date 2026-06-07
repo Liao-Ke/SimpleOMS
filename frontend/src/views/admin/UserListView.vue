@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { AddIcon, RefreshIcon, SearchIcon, UserIcon } from 'tdesign-icons-vue-next'
-import { createUser, listUsers, resetPassword, toggleUserStatus, updateUserRole } from '@/api/users'
+import { createUser, listUsers, resetPassword, updateUserEnabled, updateUserRole } from '@/api/users'
 import type { PageResult, UserVO } from '@/api/types'
 import { ApiBusinessError } from '@/api/types'
 import { getUser } from '@/stores/auth'
@@ -168,19 +168,22 @@ async function submitCreate() {
   }
 }
 
-async function handleToggleStatus(user: UserVO) {
-  if (user.id === currentUserId) {
+async function handleToggleStatus(user: UserVO, value: unknown) {
+  const enabled = Boolean(value)
+
+  if (user.id === currentUserId && !enabled) {
     MessagePlugin.warning('不能禁用当前登录的管理员账号')
     return
   }
 
   try {
-    const result = await toggleUserStatus(user.id)
-    user.enabled = result.enabled
-    MessagePlugin.success(result.enabled ? '用户已启用' : '用户已禁用')
+    await updateUserEnabled(user.id, { enabled })
+    user.enabled = enabled
+    MessagePlugin.success(enabled ? '用户已启用' : '用户已禁用')
   } catch (error) {
     const message = error instanceof Error ? error.message : '状态切换失败'
     MessagePlugin.error(message)
+    await fetchUsers({ keepPage: true })
   }
 }
 
@@ -344,7 +347,7 @@ onMounted(() => {
                     <t-switch
                       :value="user.enabled"
                       size="small"
-                      @change="handleToggleStatus(user)"
+                      @change="(value: unknown) => handleToggleStatus(user, value)"
                     />
                   </td>
                   <td class="number-text time-cell">{{ formatDateTime(user.createTime) }}</td>
@@ -376,7 +379,7 @@ onMounted(() => {
                 <t-switch
                   :value="user.enabled"
                   size="small"
-                  @change="handleToggleStatus(user)"
+                  @change="(value: unknown) => handleToggleStatus(user, value)"
                 />
               </div>
               <div class="mobile-card__actions">

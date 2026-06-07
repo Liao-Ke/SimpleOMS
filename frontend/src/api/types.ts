@@ -4,9 +4,12 @@ export interface ApiResult<T> {
   data: T
 }
 
+export type UserRole = 'ADMIN' | 'USER'
+
 export interface UserInfo {
   id: number
   username: string
+  role: UserRole
 }
 
 export interface LoginResponse {
@@ -21,6 +24,49 @@ export interface Product {
   description?: string
   stock: number
   createTime?: string
+  updateTime?: string
+}
+
+export interface CreateProductRequest {
+  name: string
+  price: number
+  description?: string
+  stock: number
+}
+
+export interface UpdateProductRequest {
+  name?: string
+  price?: number
+  description?: string
+  stock?: number
+}
+
+export interface UserVO {
+  id: number
+  username: string
+  role: UserRole
+  enabled: boolean
+  createTime: string
+  updateTime?: string
+}
+
+export interface CreateUserRequest {
+  username: string
+  password: string
+  role?: UserRole
+  enabled?: boolean
+}
+
+export interface UpdateUserRoleRequest {
+  role: UserRole
+}
+
+export interface UpdateUserEnabledRequest {
+  enabled: boolean
+}
+
+export interface ResetPasswordRequest {
+  newPassword: string
 }
 
 export type OrderStatus = 0 | 1 | 2
@@ -57,6 +103,8 @@ export interface OrderQueryParams {
   status?: OrderStatus
   startTime?: string
   endTime?: string
+  userId?: number
+  username?: string
 }
 
 export interface OrderCreatePayload {

@@ -41,7 +41,14 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder') {
 </script>
 
 <template>
-  <t-drawer v-model:visible="drawerVisible" header="订单详情" size="480px" :footer="false" destroy-on-close>
+  <t-drawer
+    v-model:visible="drawerVisible"
+    attach="body"
+    header="订单详情"
+    size="480px"
+    :footer="false"
+    destroy-on-close
+  >
     <t-loading :loading="props.loading" text="加载订单详情">
       <div v-if="props.order" class="detail-body">
         <section class="detail-summary">

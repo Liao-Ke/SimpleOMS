@@ -1,5 +1,6 @@
 package com.example.order.config;
 
+import com.example.order.common.UserRoleEnum;
 import com.example.order.entity.Product;
 import com.example.order.entity.User;
 import com.example.order.repository.ProductRepository;
@@ -30,11 +31,15 @@ public class DataInitializer implements CommandLineRunner {
             User admin = new User();
             admin.setUsername("admin");
             admin.setPassword(encoder.encode("123456"));
+            admin.setRole(UserRoleEnum.ADMIN);
+            admin.setEnabled(true);
             admin.setCreateTime(LocalDateTime.now());
 
             User user1 = new User();
             user1.setUsername("user1");
             user1.setPassword(encoder.encode("123456"));
+            user1.setRole(UserRoleEnum.USER);
+            user1.setEnabled(true);
             user1.setCreateTime(LocalDateTime.now());
 
             userRepository.saveAll(List.of(admin, user1));

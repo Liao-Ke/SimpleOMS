@@ -9,4 +9,6 @@ import java.util.Optional;
 public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecificationExecutor<Order> {
 
     Optional<Order> findByOrderNo(String orderNo);
+
+    boolean existsByProductId(Long productId);
 }
