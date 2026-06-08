@@ -33,6 +33,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.text.SimpleDateFormat;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -54,7 +55,13 @@ public class OrderServiceImpl implements OrderService {
     private record OrderAddressSnapshot(Customer customer, CustomerAddress address, String addressText) {
     }
 
-    private record ResolvedOrderLine(Product product, int quantity) {
+    private static final BigDecimal MONEY_ZERO = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+    private static final BigDecimal MAX_DISCOUNT = BigDecimal.ONE.setScale(2, RoundingMode.HALF_UP);
+
+    private record OrderLineDraft(int quantity, BigDecimal discount) {
+    }
+
+    private record ResolvedOrderLine(Product product, int quantity, BigDecimal discount) {
     }
 
     private Long getCurrentUserId() {
@@ -72,8 +79,8 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private BigDecimal calculateLineAmount(BigDecimal unitPrice, int quantity, BigDecimal discount) {
-        BigDecimal safeDiscount = discount != null ? discount : BigDecimal.ONE;
-        return unitPrice.multiply(BigDecimal.valueOf(quantity)).multiply(safeDiscount);
+        BigDecimal safeDiscount = discount != null ? discount : MAX_DISCOUNT;
+        return unitPrice.multiply(BigDecimal.valueOf(quantity)).multiply(safeDiscount).setScale(2, RoundingMode.HALF_UP);
     }
 
     private BigDecimal calculateProfit(BigDecimal amount, BigDecimal costPrice, int quantity) {
@@ -83,11 +90,46 @@ public class OrderServiceImpl implements OrderService {
         return amount.subtract(costPrice.multiply(BigDecimal.valueOf(quantity)));
     }
 
+    private BigDecimal money(BigDecimal value) {
+        if (value == null) {
+            return MONEY_ZERO;
+        }
+        return value.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private boolean isDiscountAllowed(Product product) {
+        return product.getDiscountAllowed() == null || product.getDiscountAllowed();
+    }
+
+    private BigDecimal defaultDiscount(Product product) {
+        if (!isDiscountAllowed(product)) {
+            return MAX_DISCOUNT;
+        }
+        return product.getDefaultDiscount() != null ? product.getDefaultDiscount() : MAX_DISCOUNT;
+    }
+
+    private BigDecimal resolveDiscount(Product product, BigDecimal requestedDiscount) {
+        BigDecimal discount = requestedDiscount != null ? requestedDiscount : defaultDiscount(product);
+        if (discount == null) {
+            discount = MAX_DISCOUNT;
+        }
+        if (discount.compareTo(BigDecimal.ZERO) < 0 || discount.compareTo(MAX_DISCOUNT) > 0) {
+            throw new BusinessException(400, "商品折扣必须在0到1之间");
+        }
+        if (!isDiscountAllowed(product) && discount.compareTo(MAX_DISCOUNT) != 0) {
+            throw new BusinessException(400, "该商品不允许优惠");
+        }
+        return discount.setScale(2, RoundingMode.HALF_UP);
+    }
+
     private boolean hasOrderItems(Order order) {
         return order.getItems() != null && !order.getItems().isEmpty();
     }
 
-    private OrderItem buildOrderItem(Order order, Product product, int quantity) {
+    private OrderItem buildOrderItem(Order order, Product product, int quantity, BigDecimal discount) {
+        BigDecimal originalAmount = money(product.getPrice().multiply(BigDecimal.valueOf(quantity)));
+        BigDecimal discountedAmount = calculateLineAmount(product.getPrice(), quantity, discount);
+
         OrderItem item = new OrderItem();
         item.setOrder(order);
         item.setProduct(product);
@@ -98,8 +140,11 @@ public class OrderServiceImpl implements OrderService {
         item.setUnitPrice(product.getPrice());
         item.setCostPriceSnapshot(product.getCostPrice());
         item.setQuantity(quantity);
-        item.setDiscount(BigDecimal.ONE);
-        item.setLineAmount(calculateLineAmount(product.getPrice(), quantity, BigDecimal.ONE));
+        item.setDiscount(discount);
+        item.setOriginalAmount(originalAmount);
+        item.setProductDiscountAmount(money(originalAmount.subtract(discountedAmount)));
+        item.setOrderDiscountAmount(MONEY_ZERO);
+        item.setLineAmount(discountedAmount);
         item.setShippedQuantity(0);
         item.setReturnedQuantity(0);
         return item;
@@ -121,6 +166,9 @@ public class OrderServiceImpl implements OrderService {
         }
         vo.setQuantity(item.getQuantity());
         vo.setDiscount(item.getDiscount());
+        vo.setOriginalAmount(item.getOriginalAmount());
+        vo.setProductDiscountAmount(item.getProductDiscountAmount());
+        vo.setOrderDiscountAmount(item.getOrderDiscountAmount());
         vo.setLineAmount(item.getLineAmount());
         vo.setShippedQuantity(item.getShippedQuantity());
         vo.setReturnedQuantity(item.getReturnedQuantity());
@@ -145,7 +193,10 @@ public class OrderServiceImpl implements OrderService {
             vo.setProfitAmount(calculateProfit(order.getTotalAmount(), order.getCostPriceSnapshot(), order.getQuantity()));
         }
         vo.setQuantity(order.getQuantity());
-        vo.setDiscount(BigDecimal.ONE);
+        vo.setDiscount(MAX_DISCOUNT);
+        vo.setOriginalAmount(order.getOriginalAmount() != null ? order.getOriginalAmount() : order.getTotalAmount());
+        vo.setProductDiscountAmount(order.getProductDiscountAmount() != null ? order.getProductDiscountAmount() : MONEY_ZERO);
+        vo.setOrderDiscountAmount(order.getOrderDiscountAmount() != null ? order.getOrderDiscountAmount() : MONEY_ZERO);
         vo.setLineAmount(order.getTotalAmount());
         vo.setShippedQuantity(0);
         vo.setReturnedQuantity(0);
@@ -226,6 +277,11 @@ public class OrderServiceImpl implements OrderService {
         vo.setUnitPrice(order.getUnitPrice());
         vo.setQuantity(order.getQuantity());
         vo.setTotalAmount(order.getTotalAmount());
+        vo.setOriginalAmount(order.getOriginalAmount() != null ? order.getOriginalAmount() : order.getTotalAmount());
+        vo.setProductDiscountAmount(order.getProductDiscountAmount() != null ? order.getProductDiscountAmount() : MONEY_ZERO);
+        vo.setOrderDiscountAmount(order.getOrderDiscountAmount() != null ? order.getOrderDiscountAmount() : MONEY_ZERO);
+        vo.setConcessionAmount(order.getConcessionAmount() != null ? order.getConcessionAmount() : MONEY_ZERO);
+        vo.setConcessionRate(order.getConcessionRate() != null ? order.getConcessionRate() : BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP));
         vo.setAddress(order.getAddress());
         vo.setStatus(order.getStatus().getCode());
         vo.setStatusText(order.getStatus().getText());
@@ -301,12 +357,12 @@ public class OrderServiceImpl implements OrderService {
         order.setAddress(limit(snapshot.addressText(), 255));
     }
 
-    private LinkedHashMap<Long, Integer> parseItemRequests(List<OrderItemRequest> requests) {
+    private LinkedHashMap<Long, OrderLineDraft> parseItemRequests(List<OrderItemRequest> requests) {
         if (requests == null || requests.isEmpty()) {
             throw new BusinessException(400, "订单明细不能为空");
         }
 
-        LinkedHashMap<Long, Integer> quantityByProduct = new LinkedHashMap<>();
+        LinkedHashMap<Long, OrderLineDraft> drafts = new LinkedHashMap<>();
         for (OrderItemRequest item : requests) {
             if (item == null || item.getProductId() == null) {
                 throw new BusinessException(400, "产品不能为空");
@@ -314,27 +370,24 @@ public class OrderServiceImpl implements OrderService {
             if (item.getQuantity() == null || item.getQuantity() < 1) {
                 throw new BusinessException(400, "订购数量必须大于0");
             }
-
-            int oldQuantity = quantityByProduct.getOrDefault(item.getProductId(), 0);
-            long mergedQuantity = (long) oldQuantity + item.getQuantity();
-            if (mergedQuantity > Integer.MAX_VALUE) {
-                throw new BusinessException(400, "订购数量过大");
+            if (drafts.containsKey(item.getProductId())) {
+                throw new BusinessException(400, "订单明细不能重复选择商品");
             }
-            quantityByProduct.put(item.getProductId(), (int) mergedQuantity);
+            drafts.put(item.getProductId(), new OrderLineDraft(item.getQuantity(), item.getDiscount()));
         }
-        return quantityByProduct;
+        return drafts;
     }
 
-    private LinkedHashMap<Long, Integer> parseLegacyItem(Long productId, Integer quantity) {
+    private LinkedHashMap<Long, OrderLineDraft> parseLegacyItem(Long productId, Integer quantity) {
         if (productId == null) {
             throw new BusinessException(400, "产品不能为空");
         }
         if (quantity == null || quantity < 1) {
             throw new BusinessException(400, "订购数量必须大于0");
         }
-        LinkedHashMap<Long, Integer> quantityByProduct = new LinkedHashMap<>();
-        quantityByProduct.put(productId, quantity);
-        return quantityByProduct;
+        LinkedHashMap<Long, OrderLineDraft> drafts = new LinkedHashMap<>();
+        drafts.put(productId, new OrderLineDraft(quantity, MAX_DISCOUNT));
+        return drafts;
     }
 
     private Map<Long, Product> loadProductsForUpdate(Collection<Long> productIds) {
@@ -347,10 +400,13 @@ public class OrderServiceImpl implements OrderService {
         return products;
     }
 
-    private List<ResolvedOrderLine> toResolvedLines(LinkedHashMap<Long, Integer> quantityByProduct,
+    private List<ResolvedOrderLine> toResolvedLines(LinkedHashMap<Long, OrderLineDraft> drafts,
                                                     Map<Long, Product> products) {
         List<ResolvedOrderLine> lines = new ArrayList<>();
-        quantityByProduct.forEach((productId, quantity) -> lines.add(new ResolvedOrderLine(products.get(productId), quantity)));
+        drafts.forEach((productId, draft) -> {
+            Product product = products.get(productId);
+            lines.add(new ResolvedOrderLine(product, draft.quantity(), resolveDiscount(product, draft.discount())));
+        });
         return lines;
     }
 
@@ -363,12 +419,12 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private void validateUpdateProductAvailability(Map<Long, Integer> oldQuantities,
-                                                   LinkedHashMap<Long, Integer> newQuantities,
+                                                   LinkedHashMap<Long, OrderLineDraft> newDrafts,
                                                    Map<Long, Product> products) {
-        newQuantities.forEach((productId, quantity) -> {
+        newDrafts.forEach((productId, draft) -> {
             int oldQuantity = oldQuantities.getOrDefault(productId, 0);
             Product product = products.get(productId);
-            if (quantity > oldQuantity && getProductStatus(product) != ProductStatusEnum.ON_SALE) {
+            if (draft.quantity() > oldQuantity && getProductStatus(product) != ProductStatusEnum.ON_SALE) {
                 throw new BusinessException(409, "商品当前不可下单");
             }
         });
@@ -441,7 +497,7 @@ public class OrderServiceImpl implements OrderService {
         return changes;
     }
 
-    private void replaceOrderItems(Order order, List<ResolvedOrderLine> lines) {
+    private void replaceOrderItems(Order order, List<ResolvedOrderLine> lines, BigDecimal requestedOrderDiscountAmount) {
         List<OrderItem> items = order.getItems();
         if (items == null) {
             items = new ArrayList<>();
@@ -450,14 +506,93 @@ public class OrderServiceImpl implements OrderService {
         items.clear();
 
         for (ResolvedOrderLine line : lines) {
-            items.add(buildOrderItem(order, line.product(), line.quantity()));
+            items.add(buildOrderItem(order, line.product(), line.quantity(), line.discount()));
         }
-        syncOrderSummary(order);
+        syncOrderSummary(order, requestedOrderDiscountAmount);
     }
 
-    private void syncOrderSummary(Order order) {
+    private OrderItem buildLegacyOrderItem(Order order) {
+        OrderItem item = new OrderItem();
+        item.setOrder(order);
+        item.setProduct(order.getProduct());
+        item.setProductNoSnapshot(order.getProductNoSnapshot());
+        item.setProductNameSnapshot(order.getProductNameSnapshot());
+        item.setProductSpecSnapshot(order.getProductSpecSnapshot());
+        item.setProductUnitSnapshot(order.getProductUnitSnapshot());
+        item.setUnitPrice(order.getUnitPrice());
+        item.setCostPriceSnapshot(order.getCostPriceSnapshot());
+        item.setQuantity(order.getQuantity());
+        item.setDiscount(MAX_DISCOUNT);
+        item.setOriginalAmount(order.getOriginalAmount() != null ? order.getOriginalAmount() : order.getTotalAmount());
+        item.setProductDiscountAmount(order.getProductDiscountAmount() != null ? order.getProductDiscountAmount() : MONEY_ZERO);
+        item.setOrderDiscountAmount(order.getOrderDiscountAmount() != null ? order.getOrderDiscountAmount() : MONEY_ZERO);
+        item.setLineAmount(order.getTotalAmount());
+        item.setShippedQuantity(0);
+        item.setReturnedQuantity(0);
+        return item;
+    }
+
+    private void ensureItemsForSummary(Order order) {
+        if (hasOrderItems(order)) {
+            return;
+        }
+        if (order.getProduct() == null) {
+            return;
+        }
+        List<OrderItem> items = order.getItems();
+        if (items == null) {
+            items = new ArrayList<>();
+            order.setItems(items);
+        }
+        items.add(buildLegacyOrderItem(order));
+    }
+
+    private void resetItemAmountBeforeOrderDiscount(OrderItem item) {
+        BigDecimal discount = item.getDiscount() != null ? item.getDiscount() : MAX_DISCOUNT;
+        BigDecimal originalAmount = money(item.getUnitPrice().multiply(BigDecimal.valueOf(item.getQuantity())));
+        BigDecimal discountedAmount = calculateLineAmount(item.getUnitPrice(), item.getQuantity(), discount);
+        item.setOriginalAmount(originalAmount);
+        item.setProductDiscountAmount(money(originalAmount.subtract(discountedAmount)));
+        item.setOrderDiscountAmount(MONEY_ZERO);
+        item.setLineAmount(discountedAmount);
+    }
+
+    private void syncOrderSummary(Order order, BigDecimal requestedOrderDiscountAmount) {
+        ensureItemsForSummary(order);
         if (!hasOrderItems(order)) {
             throw new BusinessException(400, "订单明细不能为空");
+        }
+
+        BigDecimal orderDiscountAmount = money(requestedOrderDiscountAmount);
+        if (orderDiscountAmount.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException(400, "订单优惠金额不能小于0");
+        }
+
+        BigDecimal eligibleAmount = MONEY_ZERO;
+        List<OrderItem> eligibleItems = new ArrayList<>();
+        for (OrderItem item : order.getItems()) {
+            resetItemAmountBeforeOrderDiscount(item);
+            if (isDiscountAllowed(item.getProduct()) && item.getLineAmount().compareTo(BigDecimal.ZERO) > 0) {
+                eligibleAmount = eligibleAmount.add(item.getLineAmount());
+                eligibleItems.add(item);
+            }
+        }
+
+        if (orderDiscountAmount.compareTo(BigDecimal.ZERO) > 0 && eligibleItems.isEmpty()) {
+            throw new BusinessException(400, "订单中不存在可优惠商品，不能设置订单优惠");
+        }
+        if (orderDiscountAmount.compareTo(eligibleAmount) > 0) {
+            throw new BusinessException(400, "订单优惠金额不能超过可优惠商品折扣后金额");
+        }
+
+        BigDecimal remainingDiscount = orderDiscountAmount;
+        for (int i = 0; i < eligibleItems.size(); i++) {
+            OrderItem item = eligibleItems.get(i);
+            BigDecimal allocatedDiscount = i == eligibleItems.size() - 1
+                    ? remainingDiscount
+                    : orderDiscountAmount.multiply(item.getLineAmount()).divide(eligibleAmount, 2, RoundingMode.HALF_UP);
+            item.setOrderDiscountAmount(money(allocatedDiscount));
+            remainingDiscount = remainingDiscount.subtract(item.getOrderDiscountAmount());
         }
 
         OrderItem firstItem = order.getItems().get(0);
@@ -470,13 +605,28 @@ public class OrderServiceImpl implements OrderService {
         order.setUnitPrice(firstItem.getUnitPrice());
 
         int totalQuantity = 0;
+        BigDecimal originalAmount = MONEY_ZERO;
+        BigDecimal productDiscountAmount = MONEY_ZERO;
         BigDecimal totalAmount = BigDecimal.ZERO;
         for (OrderItem item : order.getItems()) {
+            BigDecimal itemOrderDiscountAmount = item.getOrderDiscountAmount() != null ? item.getOrderDiscountAmount() : MONEY_ZERO;
+            item.setLineAmount(money(item.getLineAmount().subtract(itemOrderDiscountAmount)));
             totalQuantity += item.getQuantity();
             totalAmount = totalAmount.add(item.getLineAmount());
+            originalAmount = originalAmount.add(item.getOriginalAmount());
+            productDiscountAmount = productDiscountAmount.add(item.getProductDiscountAmount());
         }
         order.setQuantity(totalQuantity);
-        order.setTotalAmount(totalAmount);
+        order.setOriginalAmount(money(originalAmount));
+        order.setProductDiscountAmount(money(productDiscountAmount));
+        order.setOrderDiscountAmount(orderDiscountAmount);
+        order.setTotalAmount(money(totalAmount));
+
+        BigDecimal concessionAmount = money(order.getOriginalAmount().subtract(order.getTotalAmount()));
+        order.setConcessionAmount(concessionAmount);
+        order.setConcessionRate(order.getOriginalAmount().compareTo(BigDecimal.ZERO) == 0
+                ? BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP)
+                : concessionAmount.divide(order.getOriginalAmount(), 4, RoundingMode.HALF_UP));
     }
 
     @Override
@@ -570,11 +720,11 @@ public class OrderServiceImpl implements OrderService {
     public Result<?> createOrder(OrderCreateRequest request) {
         Long currentUserId = getCurrentUserId();
 
-        LinkedHashMap<Long, Integer> quantityByProduct = request.getItems() != null
+        LinkedHashMap<Long, OrderLineDraft> lineDrafts = request.getItems() != null
                 ? parseItemRequests(request.getItems())
                 : parseLegacyItem(request.getProductId(), request.getQuantity());
-        Map<Long, Product> products = loadProductsForUpdate(quantityByProduct.keySet());
-        List<ResolvedOrderLine> lines = toResolvedLines(quantityByProduct, products);
+        Map<Long, Product> products = loadProductsForUpdate(lineDrafts.keySet());
+        List<ResolvedOrderLine> lines = toResolvedLines(lineDrafts, products);
         validateCreateProductAvailability(lines);
         List<InventoryService.StockChange> stockChanges = occupyStock(lines);
         OrderAddressSnapshot addressSnapshot = resolveAddressSnapshot(request.getCustomerId(), request.getCustomerAddressId());
@@ -587,7 +737,7 @@ public class OrderServiceImpl implements OrderService {
         order.setAddress(limit(trimToNull(request.getAddress()), 255));
         applyAddressSnapshot(order, addressSnapshot);
         order.setStatus(OrderStatusEnum.PENDING);
-        replaceOrderItems(order, lines);
+        replaceOrderItems(order, lines, request.getOrderDiscountAmount());
 
         orderRepository.save(order);
         recordOrderFlows(stockChanges, InventoryFlowTypeEnum.ORDER_OCCUPY, order, user, "订单创建占用库存");
@@ -616,17 +766,24 @@ public class OrderServiceImpl implements OrderService {
 
         if (request.getItems() != null || request.getQuantity() != null) {
             LinkedHashMap<Long, Integer> oldQuantities = getOrderQuantityByProduct(order);
-            LinkedHashMap<Long, Integer> newQuantities = request.getItems() != null
+            LinkedHashMap<Long, OrderLineDraft> newDrafts = request.getItems() != null
                     ? parseItemRequests(request.getItems())
                     : parseLegacyItem(order.getProduct().getId(), request.getQuantity());
             Set<Long> productIds = new TreeSet<>();
             productIds.addAll(oldQuantities.keySet());
-            productIds.addAll(newQuantities.keySet());
+            productIds.addAll(newDrafts.keySet());
             Map<Long, Product> products = loadProductsForUpdate(productIds);
-            validateUpdateProductAvailability(oldQuantities, newQuantities, products);
-            List<ResolvedOrderLine> lines = toResolvedLines(newQuantities, products);
+            validateUpdateProductAvailability(oldQuantities, newDrafts, products);
+            List<ResolvedOrderLine> lines = toResolvedLines(newDrafts, products);
+            LinkedHashMap<Long, Integer> newQuantities = new LinkedHashMap<>();
+            newDrafts.forEach((productId, draft) -> newQuantities.put(productId, draft.quantity()));
             stockChanges = adjustOccupiedStock(oldQuantities, newQuantities, products);
-            replaceOrderItems(order, lines);
+            BigDecimal orderDiscountAmount = request.getOrderDiscountAmount() != null
+                    ? request.getOrderDiscountAmount()
+                    : order.getOrderDiscountAmount();
+            replaceOrderItems(order, lines, orderDiscountAmount);
+        } else if (request.getOrderDiscountAmount() != null) {
+            syncOrderSummary(order, request.getOrderDiscountAmount());
         }
 
         if (request.getAddress() != null) {

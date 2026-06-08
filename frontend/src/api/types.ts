@@ -295,6 +295,9 @@ export interface OrderItemRecord {
   profitAmount?: number | null
   quantity: number
   discount?: number
+  originalAmount?: number
+  productDiscountAmount?: number
+  orderDiscountAmount?: number
   lineAmount: number
   shippedQuantity?: number
   returnedQuantity?: number
@@ -329,6 +332,11 @@ export interface OrderRecord {
   items?: OrderItemRecord[]
   itemCount?: number
   totalAmount: number
+  originalAmount?: number
+  productDiscountAmount?: number
+  orderDiscountAmount?: number
+  concessionAmount?: number
+  concessionRate?: number
   address?: string
   status: OrderStatus
   statusText: string
@@ -361,6 +369,7 @@ export interface OrderCreatePayload {
   customerAddressId?: number
   quantity?: number
   items?: OrderItemPayload[]
+  orderDiscountAmount?: number
   address?: string
 }
 
@@ -369,12 +378,14 @@ export interface OrderUpdatePayload {
   customerAddressId?: number
   quantity?: number
   items?: OrderItemPayload[]
+  orderDiscountAmount?: number
   address?: string
 }
 
 export interface OrderItemPayload {
   productId: number
   quantity: number
+  discount?: number
 }
 
 export interface OrderStatusPayload {

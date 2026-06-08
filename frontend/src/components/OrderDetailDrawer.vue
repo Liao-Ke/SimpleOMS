@@ -44,6 +44,9 @@ const orderItems = computed<OrderItemRecord[]>(() => {
     profitAmount: props.order.profitAmount,
     quantity: props.order.quantity,
     discount: 1,
+    originalAmount: props.order.originalAmount ?? props.order.totalAmount,
+    productDiscountAmount: props.order.productDiscountAmount ?? 0,
+    orderDiscountAmount: props.order.orderDiscountAmount ?? 0,
     lineAmount: props.order.totalAmount,
     shippedQuantity: 0,
     returnedQuantity: 0,
@@ -52,6 +55,10 @@ const orderItems = computed<OrderItemRecord[]>(() => {
 
 function displayItemName(item: OrderItemRecord) {
   return item.productNameSnapshot || item.productName
+}
+
+function formatPercent(value?: number | null) {
+  return `${(Number(value || 0) * 100).toFixed(2)}%`
 }
 
 function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder') {
@@ -156,7 +163,23 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder') {
                   <dd class="number-text">{{ item.quantity }}</dd>
                 </div>
                 <div>
-                  <dt>小计</dt>
+                  <dt>原价</dt>
+                  <dd class="number-text">{{ formatMoney(item.originalAmount ?? item.lineAmount) }}</dd>
+                </div>
+                <div>
+                  <dt>折扣</dt>
+                  <dd class="number-text">{{ formatPercent(item.discount ?? 1) }}</dd>
+                </div>
+                <div>
+                  <dt>商品优惠</dt>
+                  <dd class="number-text">{{ formatMoney(item.productDiscountAmount ?? 0) }}</dd>
+                </div>
+                <div>
+                  <dt>订单优惠</dt>
+                  <dd class="number-text">{{ formatMoney(item.orderDiscountAmount ?? 0) }}</dd>
+                </div>
+                <div>
+                  <dt>最终小计</dt>
                   <dd class="money-text">{{ formatMoney(item.lineAmount) }}</dd>
                 </div>
                 <div v-if="item.costPriceSnapshot !== null && item.costPriceSnapshot !== undefined">
@@ -183,6 +206,28 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder') {
         <section class="detail-section">
           <h3>金额信息</h3>
           <p class="detail-amount money-text">{{ formatMoney(props.order.totalAmount) }}</p>
+          <dl>
+            <div>
+              <dt>原价金额</dt>
+              <dd class="number-text">{{ formatMoney(props.order.originalAmount ?? props.order.totalAmount) }}</dd>
+            </div>
+            <div>
+              <dt>商品优惠</dt>
+              <dd class="number-text">{{ formatMoney(props.order.productDiscountAmount ?? 0) }}</dd>
+            </div>
+            <div>
+              <dt>订单优惠</dt>
+              <dd class="number-text">{{ formatMoney(props.order.orderDiscountAmount ?? 0) }}</dd>
+            </div>
+            <div>
+              <dt>总让利</dt>
+              <dd class="number-text">{{ formatMoney(props.order.concessionAmount ?? 0) }}</dd>
+            </div>
+            <div>
+              <dt>让利比例</dt>
+              <dd class="number-text">{{ formatPercent(props.order.concessionRate ?? 0) }}</dd>
+            </div>
+          </dl>
           <dl v-if="props.order.costPriceSnapshot !== null && props.order.costPriceSnapshot !== undefined">
             <div>
               <dt>成本快照</dt>

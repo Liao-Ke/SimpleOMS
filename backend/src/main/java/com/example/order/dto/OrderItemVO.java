@@ -20,6 +20,9 @@ public class OrderItemVO {
     private BigDecimal profitAmount;
     private Integer quantity;
     private BigDecimal discount;
+    private BigDecimal originalAmount;
+    private BigDecimal productDiscountAmount;
+    private BigDecimal orderDiscountAmount;
     private BigDecimal lineAmount;
     private Integer shippedQuantity;
     private Integer returnedQuantity;

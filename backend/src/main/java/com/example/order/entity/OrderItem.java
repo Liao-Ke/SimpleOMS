@@ -57,6 +57,15 @@ public class OrderItem {
     @Column(name = "discount", columnDefinition = "DECIMAL(5,2)", nullable = false)
     private BigDecimal discount = BigDecimal.ONE;
 
+    @Column(name = "original_amount", columnDefinition = "DECIMAL(12,2)")
+    private BigDecimal originalAmount;
+
+    @Column(name = "product_discount_amount", columnDefinition = "DECIMAL(12,2)")
+    private BigDecimal productDiscountAmount;
+
+    @Column(name = "order_discount_amount", columnDefinition = "DECIMAL(12,2)")
+    private BigDecimal orderDiscountAmount;
+
     @Column(name = "line_amount", columnDefinition = "DECIMAL(12,2)", nullable = false)
     private BigDecimal lineAmount;
 

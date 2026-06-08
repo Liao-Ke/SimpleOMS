@@ -10,10 +10,11 @@
 | V2.2 | 2026-06-08 | - | 实现商品扩展字段、状态管理、成本脱敏和订单商品快照 |
 | V2.3 | 2026-06-08 | - | 实现库存三口径、入库、调整和库存流水接口 |
 | V2.4 | 2026-06-08 | - | 实现订单多明细、明细商品快照和多商品库存联动 |
+| V2.5 | 2026-06-08 | - | 实现商品折扣、订单级优惠、优惠分摊和让利字段 |
 
 ---
 
-> **范围说明**：第 1-4 节描述当前已实现 API；第 5 节为 V2.0 目标接口规划。当前已实现客户与地址基础接口、负责人转移、订单客户地址快照、商品扩展字段、商品状态管理、成本脱敏、多明细订单商品快照、库存三口径、入库、库存调整和库存流水；审批、支付、独立出库、退货、报表等接口仍为后续规划。
+> **范围说明**：第 1-4 节描述当前已实现 API；第 5 节为 V2.0 目标接口规划。当前已实现客户与地址基础接口、负责人转移、订单客户地址快照、商品扩展字段、商品状态管理、成本脱敏、多明细订单商品快照、商品折扣、订单级优惠分摊、库存三口径、入库、库存调整和库存流水；审批、支付、独立出库、退货、报表等接口仍为后续规划。
 
 ## 1. 通用规范
 
@@ -170,7 +171,7 @@
 - `costPrice` 不小于 0。
 - `stock` 不小于 0。
 - `warningStock` 不小于 0。
-- `defaultDiscount` 范围为 0 到 1，当前仅作为商品优惠配置保存，尚未参与订单折扣计算。
+- `defaultDiscount` 范围为 0 到 1；创建/编辑订单明细未传 `discount` 时，允许优惠商品默认使用该折扣，空值按 `1.00` 处理。
 - 只有 `ON_SALE` 商品可被普通用户查询和创建订单；下架或停用商品创建订单返回 `409`。
 - `description` 最长 500 字符。
 - 已被订单引用的产品不可删除，返回 `409`。
@@ -227,8 +228,8 @@
 | --- | --- | --- | --- |
 | GET | `/orders` | 登录 | 分页查询订单；普通用户自动过滤自己，管理员可查询全站 |
 | GET | `/orders/{id}` | 登录 | 查询订单详情 |
-| POST | `/orders` | 登录 | 创建订单，可选择客户地址并保存快照 |
-| PUT | `/orders/{id}` | 登录 | 修改订单数量和地址，可重新选择客户地址 |
+| POST | `/orders` | 登录 | 创建订单，可选择客户地址、明细折扣和订单级优惠并保存快照 |
+| PUT | `/orders/{id}` | 登录 | 修改订单明细、明细折扣、订单级优惠、地址和客户地址快照 |
 | DELETE | `/orders/{id}` | 登录 | 删除待处理或已取消订单 |
 | PATCH | `/orders/{id}/status` | 登录 | 将待处理订单变更为已完成或已取消 |
 
@@ -274,7 +275,12 @@
 | quantity | int | 订单总数量 |
 | itemCount | int | 商品明细行数 |
 | items | array | 订单明细列表 |
-| totalAmount | decimal | 总金额 |
+| originalAmount | decimal | 原始金额合计，按明细单价快照 × 数量汇总 |
+| productDiscountAmount | decimal | 商品折扣优惠合计 |
+| orderDiscountAmount | decimal | 订单级优惠金额 |
+| concessionAmount | decimal | 总让利金额，等于原始金额合计 - 最终总金额 |
+| concessionRate | decimal | 总让利比例，保留 4 位小数 |
+| totalAmount | decimal | 最终总金额 |
 | address | string | 收货地址/备注 |
 | status | int | 状态值 |
 | statusText | string | 状态文案 |
@@ -296,8 +302,11 @@
 | costPriceSnapshot | decimal | 下单成本价快照；仅管理员可见，普通用户返回 `null` |
 | profitAmount | decimal | 明细利润；仅管理员可见，普通用户返回 `null` |
 | quantity | int | 明细数量 |
-| discount | decimal | 明细折扣，当前固定为 `1.00` |
-| lineAmount | decimal | 明细小计 |
+| discount | decimal | 明细折扣，范围 0 到 1；未传时使用商品默认折扣或 `1.00` |
+| originalAmount | decimal | 明细原始金额 |
+| productDiscountAmount | decimal | 明细商品折扣优惠金额 |
+| orderDiscountAmount | decimal | 分摊到该明细的订单级优惠金额 |
+| lineAmount | decimal | 明细最终小计，已扣减商品折扣和订单优惠分摊 |
 | shippedQuantity | int | 已出库数量，当前固定为 `0` |
 | returnedQuantity | int | 已退货数量，当前固定为 `0` |
 | createTime | string | 创建时间 |
@@ -310,9 +319,10 @@
   "customerId": 1,
   "customerAddressId": 1,
   "items": [
-    { "productId": 1, "quantity": 2 },
+    { "productId": 1, "quantity": 2, "discount": 0.90 },
     { "productId": 2, "quantity": 1 }
   ],
+  "orderDiscountAmount": 10.00,
   "address": "补充备注"
 }
 ```
@@ -320,8 +330,10 @@
 规则：
 
 - 新订单归属于当前登录用户。
-- `items` 至少包含一条明细，明细数量必须大于 0；为兼容旧客户端，仍支持 `productId + quantity` 单商品请求。
-- 后端按明细单价、数量和折扣计算明细小计，再汇总订单金额；当前折扣固定为 `1.00`。
+- `items` 至少包含一条明细，明细数量必须大于 0，同一订单内产品不可重复；为兼容旧客户端，仍支持 `productId + quantity` 单商品请求，旧请求折扣按 `1.00` 处理。
+- 明细 `discount` 范围为 0 到 1；不允许优惠的商品不能设置小于 `1.00` 的折扣。
+- 后端按明细单价快照、数量和折扣计算商品折扣后金额，再将 `orderDiscountAmount` 只分摊到允许优惠的商品明细；订单优惠不能小于 0，不能超过可优惠商品折扣后金额。
+- 若订单中不存在可优惠商品，则不得设置订单级优惠；分摊尾差计入最后一条可优惠明细。
 - 创建时按明细商品占用库存并减少可用库存，任一商品库存不足返回 `409`。
 - 创建时仅允许选择上架商品；下架或停用商品返回 `409`。
 - 创建时逐明细保存商品编号、名称、规格、单位、单价和成本价快照；商品资料后续修改不影响历史订单。
@@ -336,9 +348,10 @@
   "customerId": 1,
   "customerAddressId": 1,
   "items": [
-    { "productId": 1, "quantity": 1 },
+    { "productId": 1, "quantity": 1, "discount": 0.95 },
     { "productId": 3, "quantity": 2 }
   ],
+  "orderDiscountAmount": 5.00,
   "address": "补充备注"
 }
 ```
@@ -347,8 +360,9 @@
 
 - 仅订单所属用户可修改。
 - 仅待处理订单可修改。
-- 可修改商品明细、地址/备注和客户地址快照，不可修改所属用户。
+- 可修改商品明细、明细折扣、订单级优惠、地址/备注和客户地址快照，不可修改所属用户。
 - 明细变化按商品维度计算新旧数量差额并调整占用库存，库存不足返回 `409`。
+- 仅修改 `orderDiscountAmount` 时沿用订单明细快照价和明细折扣，不使用商品当前价格重算历史订单。
 - 为兼容旧客户端，未传 `items` 但传入 `quantity` 时按首个明细/旧主表商品修改数量。
 
 ### 2.5 客户与地址模块

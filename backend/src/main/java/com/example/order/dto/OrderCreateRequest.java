@@ -3,6 +3,7 @@ package com.example.order.dto;
 import jakarta.validation.Valid;
 import lombok.Data;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Data
@@ -17,6 +18,8 @@ public class OrderCreateRequest {
     private Integer quantity;
 
     private String address;
+
+    private BigDecimal orderDiscountAmount;
 
     @Valid
     private List<OrderItemRequest> items;

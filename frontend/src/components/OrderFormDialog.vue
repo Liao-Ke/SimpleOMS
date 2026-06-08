@@ -13,8 +13,10 @@ type ItemRow = {
   key: number
   productId?: number
   quantity: number
+  discount: number
   productError: string
   quantityError: string
+  discountError: string
 }
 
 const props = defineProps<{
@@ -53,10 +55,12 @@ const fieldError = reactive({
 const form = reactive<{
   customerId?: number
   customerAddressId?: number
+  orderDiscountAmount: number
   address: string
 }>({
   customerId: undefined,
   customerAddressId: undefined,
+  orderDiscountAmount: 0,
   address: '',
 })
 
@@ -87,7 +91,11 @@ const productOptions = computed(() => {
 })
 
 const totalQuantity = computed(() => itemRows.value.reduce((sum, row) => sum + Number(row.quantity || 0), 0))
-const totalAmount = computed(() => itemRows.value.reduce((sum, row) => sum + getRowAmount(row), 0))
+const originalAmount = computed(() => itemRows.value.reduce((sum, row) => sum + getRowOriginalAmount(row), 0))
+const discountedAmount = computed(() => itemRows.value.reduce((sum, row) => sum + getRowDiscountedAmount(row), 0))
+const productDiscountAmount = computed(() => Math.max(originalAmount.value - discountedAmount.value, 0))
+const orderDiscountAmount = computed(() => Number(form.orderDiscountAmount || 0))
+const totalAmount = computed(() => Math.max(discountedAmount.value - orderDiscountAmount.value, 0))
 
 function getOrderItemSnapshots(order: OrderRecord): OrderItemRecord[] {
   if (order.items?.length) {
@@ -103,21 +111,26 @@ function getOrderItemSnapshots(order: OrderRecord): OrderItemRecord[] {
     productUnitSnapshot: order.productUnitSnapshot,
     unitPrice: order.unitPrice,
     quantity: order.quantity,
-    discount: 1,
+    discount: order.items?.[0]?.discount ?? 1,
+    originalAmount: order.originalAmount ?? order.totalAmount,
+    productDiscountAmount: order.productDiscountAmount ?? 0,
+    orderDiscountAmount: order.orderDiscountAmount ?? 0,
     lineAmount: order.totalAmount,
     shippedQuantity: 0,
     returnedQuantity: 0,
   }]
 }
 
-function createItemRow(productId?: number, quantity = 1): ItemRow {
+function createItemRow(productId?: number, quantity = 1, discount = 1): ItemRow {
   itemRowSeed += 1
   return {
     key: itemRowSeed,
     productId,
     quantity,
+    discount,
     productError: '',
     quantityError: '',
+    discountError: '',
   }
 }
 
@@ -128,9 +141,18 @@ function getProduct(productId?: number) {
   return productOptions.value.find((item) => item.id === productId)
 }
 
-function getRowAmount(row: ItemRow) {
+function productAllowsDiscount(productId?: number) {
+  const product = getProduct(productId)
+  return product?.discountAllowed !== false
+}
+
+function getRowOriginalAmount(row: ItemRow) {
   const product = getProduct(row.productId)
   return Number(product?.price || 0) * Number(row.quantity || 0)
+}
+
+function getRowDiscountedAmount(row: ItemRow) {
+  return getRowOriginalAmount(row) * Number(row.discount || 0)
 }
 
 function addItemRow() {
@@ -206,6 +228,7 @@ function clearErrors() {
   itemRows.value.forEach((row) => {
     row.productError = ''
     row.quantityError = ''
+    row.discountError = ''
   })
 }
 
@@ -215,13 +238,15 @@ function resetForm() {
   if (isEdit.value && props.order) {
     form.customerId = props.order.customerId
     form.customerAddressId = props.order.customerAddressId
+    form.orderDiscountAmount = Number(props.order.orderDiscountAmount ?? 0)
     form.address = props.order.address || ''
-    itemRows.value = getOrderItemSnapshots(props.order).map((item) => createItemRow(item.productId, item.quantity))
+    itemRows.value = getOrderItemSnapshots(props.order).map((item) => createItemRow(item.productId, item.quantity, Number(item.discount ?? 1)))
     return
   }
 
   form.customerId = undefined
   form.customerAddressId = undefined
+  form.orderDiscountAmount = 0
   form.address = ''
   itemRows.value = [createItemRow()]
 }
@@ -233,14 +258,38 @@ function validateForm() {
     fieldError.items = '请至少添加一条商品明细'
   }
 
+  const selectedProductIds = new Set<number>()
   itemRows.value.forEach((row) => {
     if (!row.productId) {
       row.productError = '请选择产品'
+    } else if (selectedProductIds.has(row.productId)) {
+      row.productError = '商品不能重复选择'
+    } else {
+      selectedProductIds.add(row.productId)
     }
     if (!Number.isInteger(Number(row.quantity)) || Number(row.quantity) < 1) {
       row.quantityError = '数量必须为大于 0 的整数'
     }
+    if (Number(row.discount) < 0 || Number(row.discount) > 1) {
+      row.discountError = '折扣必须在 0 到 1 之间'
+    }
+    if (!productAllowsDiscount(row.productId) && Number(row.discount) !== 1) {
+      row.discountError = '该商品不允许优惠'
+    }
   })
+
+  if (Number(form.orderDiscountAmount) < 0) {
+    fieldError.items = '订单优惠金额不能小于 0'
+  }
+
+  const eligibleAmount = itemRows.value
+    .filter((row) => productAllowsDiscount(row.productId))
+    .reduce((sum, row) => sum + getRowDiscountedAmount(row), 0)
+  if (Number(form.orderDiscountAmount) > 0 && eligibleAmount <= 0) {
+    fieldError.items = '订单中不存在可优惠商品，不能设置订单优惠'
+  } else if (Number(form.orderDiscountAmount) > eligibleAmount) {
+    fieldError.items = '订单优惠金额不能超过可优惠商品折扣后金额'
+  }
 
   if (!isEdit.value && !form.customerId) {
     fieldError.customerId = '请选择客户'
@@ -254,20 +303,18 @@ function validateForm() {
     fieldError.address = '收货地址/备注最多 255 个字符'
   }
 
-  const rowValid = itemRows.value.every((row) => !row.productError && !row.quantityError)
+  const rowValid = itemRows.value.every((row) => !row.productError && !row.quantityError && !row.discountError)
   return rowValid && !fieldError.items && !fieldError.customerId && !fieldError.customerAddressId && !fieldError.address
 }
 
 function buildItemPayload() {
-  const itemMap = new Map<number, number>()
-  itemRows.value.forEach((row) => {
-    if (!row.productId) {
-      return
-    }
-    itemMap.set(row.productId, (itemMap.get(row.productId) || 0) + Number(row.quantity))
-  })
-
-  return Array.from(itemMap.entries()).map(([productId, quantity]) => ({ productId, quantity }))
+  return itemRows.value
+    .filter((row) => row.productId)
+    .map((row) => ({
+      productId: Number(row.productId),
+      quantity: Number(row.quantity),
+      discount: Number(row.discount),
+    }))
 }
 
 async function submitOrder() {
@@ -282,6 +329,7 @@ async function submitOrder() {
       items: buildItemPayload(),
       customerId: form.customerId,
       customerAddressId: form.customerAddressId,
+      orderDiscountAmount: Number(form.orderDiscountAmount ?? 0),
       address: form.address.trim(),
     }
 
@@ -365,6 +413,7 @@ watch(
               <t-select
                 :id="`order-product-${row.key}`"
                 v-model="row.productId"
+                @change="row.discount = productAllowsDiscount(row.productId) ? Number(getProduct(row.productId)?.defaultDiscount ?? 1) : 1"
                 :loading="productsLoading"
                 placeholder="请选择产品"
                 :popup-props="{ overlayClassName: 'oms-product-select-popup' }"
@@ -398,9 +447,26 @@ watch(
               <small v-if="row.quantityError" class="field-error">{{ row.quantityError }}</small>
             </label>
 
+            <label class="item-field" :for="`order-discount-${row.key}`">
+              <span>折扣</span>
+              <t-input-number
+                :id="`order-discount-${row.key}`"
+                v-model="row.discount"
+                :min="0"
+                :max="1"
+                :step="0.01"
+                :decimal-places="2"
+                theme="row"
+                align="center"
+                :disabled="!productAllowsDiscount(row.productId)"
+              />
+              <small v-if="row.discountError" class="field-error">{{ row.discountError }}</small>
+            </label>
+
             <div class="item-amount">
               <span>小计</span>
-              <strong class="money-text">{{ formatMoney(getRowAmount(row)) }}</strong>
+              <strong class="money-text">{{ formatMoney(getRowDiscountedAmount(row)) }}</strong>
+              <small v-if="!productAllowsDiscount(row.productId)">不可优惠</small>
             </div>
 
             <t-button
@@ -419,6 +485,18 @@ watch(
           </div>
         </div>
         <p v-if="fieldError.items" class="field-error">{{ fieldError.items }}</p>
+      </div>
+
+      <div class="form-field">
+        <label class="field-label" for="order-discount-amount">订单优惠</label>
+        <t-input-number
+          id="order-discount-amount"
+          v-model="form.orderDiscountAmount"
+          :min="0"
+          :decimal-places="2"
+          theme="row"
+          align="left"
+        />
       </div>
 
       <div class="form-field">
@@ -465,7 +543,8 @@ watch(
         <span class="field-label">金额</span>
         <div class="amount-preview">
           <span class="money-text">{{ formatMoney(totalAmount) }}</span>
-          <small>共 {{ totalQuantity }} 件</small>
+          <small>共 {{ totalQuantity }} 件 / 原价 {{ formatMoney(originalAmount) }}</small>
+          <small>商品优惠 {{ formatMoney(productDiscountAmount) }} / 订单优惠 {{ formatMoney(orderDiscountAmount) }}</small>
         </div>
       </div>
 
@@ -532,7 +611,7 @@ watch(
 
 .item-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 132px 120px 36px;
+  grid-template-columns: minmax(0, 1fr) 112px 112px 128px 36px;
   gap: 10px;
   align-items: start;
   padding: 12px;
@@ -564,6 +643,11 @@ watch(
   align-self: center;
   font-size: 15px;
   white-space: nowrap;
+}
+
+.item-amount small {
+  color: var(--oms-text-muted);
+  font-size: 12px;
 }
 
 .item-remove {

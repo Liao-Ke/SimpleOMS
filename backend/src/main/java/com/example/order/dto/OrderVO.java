@@ -35,6 +35,11 @@ public class OrderVO {
     private BigDecimal unitPrice;
     private Integer quantity;
     private BigDecimal totalAmount;
+    private BigDecimal originalAmount;
+    private BigDecimal productDiscountAmount;
+    private BigDecimal orderDiscountAmount;
+    private BigDecimal concessionAmount;
+    private BigDecimal concessionRate;
     private String address;
     private Integer status;
     private String statusText;

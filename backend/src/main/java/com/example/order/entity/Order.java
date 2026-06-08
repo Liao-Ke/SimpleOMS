@@ -89,6 +89,21 @@ public class Order {
     @Column(name = "total_amount", columnDefinition = "DECIMAL(12,2)", nullable = false)
     private BigDecimal totalAmount;
 
+    @Column(name = "original_amount", columnDefinition = "DECIMAL(12,2)")
+    private BigDecimal originalAmount;
+
+    @Column(name = "product_discount_amount", columnDefinition = "DECIMAL(12,2)")
+    private BigDecimal productDiscountAmount;
+
+    @Column(name = "order_discount_amount", columnDefinition = "DECIMAL(12,2)")
+    private BigDecimal orderDiscountAmount;
+
+    @Column(name = "concession_amount", columnDefinition = "DECIMAL(12,2)")
+    private BigDecimal concessionAmount;
+
+    @Column(name = "concession_rate", columnDefinition = "DECIMAL(7,4)")
+    private BigDecimal concessionRate;
+
     @Column(length = 255)
     private String address;
 

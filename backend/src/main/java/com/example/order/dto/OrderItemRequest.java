@@ -4,6 +4,8 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
+import java.math.BigDecimal;
+
 @Data
 public class OrderItemRequest {
 
@@ -13,4 +15,6 @@ public class OrderItemRequest {
     @NotNull(message = "订购数量必须大于0")
     @Min(value = 1, message = "订购数量必须大于0")
     private Integer quantity;
+
+    private BigDecimal discount;
 }
