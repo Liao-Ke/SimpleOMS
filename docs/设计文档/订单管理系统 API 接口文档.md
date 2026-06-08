@@ -6,10 +6,11 @@
 | V1.2 | 2026-06-06 | - | 补充管理员产品管理、用户管理和全站订单权限 |
 | V1.3 | 2026-06-07 | - | 补充订单库存联动与库存不足错误 |
 | V2.0 | 2026-06-08 | - | 整合客户中心目标接口规划 |
+| V2.1 | 2026-06-08 | - | 实现客户、地址、负责人转移与订单地址快照接口 |
 
 ---
 
-> **范围说明**：第 1-4 节描述当前已实现 API；第 5 节为 V2.0 目标接口规划，客户、库存、审批、支付、出库、退货、报表等接口尚未实现。
+> **范围说明**：第 1-4 节描述当前已实现 API；第 5 节为 V2.0 目标接口规划。当前已实现客户与地址基础接口、负责人转移以及订单客户地址快照；库存三口径、审批、支付、出库、退货、报表等接口仍为后续规划。
 
 ## 1. 通用规范
 
@@ -186,8 +187,8 @@
 | --- | --- | --- | --- |
 | GET | `/orders` | 登录 | 分页查询订单；普通用户自动过滤自己，管理员可查询全站 |
 | GET | `/orders/{id}` | 登录 | 查询订单详情 |
-| POST | `/orders` | 登录 | 创建订单 |
-| PUT | `/orders/{id}` | 登录 | 修改订单数量和地址 |
+| POST | `/orders` | 登录 | 创建订单，可选择客户地址并保存快照 |
+| PUT | `/orders/{id}` | 登录 | 修改订单数量和地址，可重新选择客户地址 |
 | DELETE | `/orders/{id}` | 登录 | 删除待处理或已取消订单 |
 | PATCH | `/orders/{id}/status` | 登录 | 将待处理订单变更为已完成或已取消 |
 
@@ -214,6 +215,15 @@
 | username | string | 下单用户名 |
 | productId | long | 产品 ID |
 | productName | string | 产品名称 |
+| customerId | long | 客户 ID，旧订单可为空 |
+| customerName | string | 当前客户名称，旧订单可为空 |
+| customerAddressId | long | 客户地址 ID，旧订单可为空 |
+| ownerUserId | long | 订单负责人 ID，旧订单可为空 |
+| ownerUsername | string | 订单负责人用户名，旧订单可为空 |
+| customerNameSnapshot | string | 下单时客户名称快照 |
+| customerContactNameSnapshot | string | 下单时客户联系人快照 |
+| customerContactPhoneSnapshot | string | 下单时客户电话快照 |
+| addressSnapshot | string | 下单时客户地址快照 |
 | unitPrice | decimal | 下单单价快照 |
 | quantity | int | 数量 |
 | totalAmount | decimal | 总金额 |
@@ -228,8 +238,10 @@
 ```json
 {
   "productId": 1,
+  "customerId": 1,
+  "customerAddressId": 1,
   "quantity": 3,
-  "address": "上海市浦东新区"
+  "address": "补充备注"
 }
 ```
 
@@ -239,14 +251,18 @@
 - 数量必须大于 0。
 - 后端按产品单价和数量计算金额。
 - 创建时扣减产品当前可用库存，库存不足返回 `409`。
+- 传入 `customerId` 时必须同时传入 `customerAddressId`，后端校验客户归属和地址归属。
+- 使用客户地址创建订单时，后端保存客户名称、联系人、联系电话和地址快照；客户或地址后续修改不影响历史订单。
 - 管理员也不代替其他用户创建订单。
 
 #### 修改订单请求
 
 ```json
 {
+  "customerId": 1,
+  "customerAddressId": 1,
   "quantity": 5,
-  "address": "广州市天河区"
+  "address": "补充备注"
 }
 ```
 
@@ -254,8 +270,71 @@
 
 - 仅订单所属用户可修改。
 - 仅待处理订单可修改。
-- 仅可修改数量和地址/备注，不可修改产品或所属用户。
+- 仅可修改数量、地址/备注和客户地址快照，不可修改产品或所属用户。
 - 数量变化按新旧数量差额调整产品库存，库存不足返回 `409`。
+
+### 2.5 客户与地址模块
+
+| 方法 | 路径 | 认证 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/customers` | 登录 | 客户分页查询；普通用户仅返回自己负责的客户，管理员可筛选负责人 |
+| POST | `/customers` | 登录 | 新增客户；管理员可指定负责人，普通用户默认归属自己 |
+| GET | `/customers/{id}` | 登录 | 客户详情，包含地址列表和负责人历史 |
+| PUT | `/customers/{id}` | 登录 | 修改客户资料 |
+| PATCH | `/customers/{id}/owner` | 管理员 | 分配或转移客户负责人 |
+| GET | `/customers/{id}/addresses` | 登录 | 查询客户地址 |
+| POST | `/customers/{id}/addresses` | 登录 | 新增客户地址 |
+| PUT | `/customers/{id}/addresses/{addressId}` | 登录 | 修改客户地址 |
+| PATCH | `/customers/{id}/addresses/{addressId}/default` | 登录 | 设置默认地址 |
+
+#### 客户查询参数
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| page | int | 否 | 页码，从 1 开始，默认 1 |
+| size | int | 否 | 每页条数，默认 10，最大 100 |
+| keyword | string | 否 | 客户编号、名称、联系人或电话模糊匹配 |
+| ownerUserId | long | 否 | 仅管理员可用 |
+| level | string | 否 | 客户等级 |
+| status | string | 否 | `ACTIVE` 正常、`DISABLED` 停用 |
+| region | string | 否 | 地区模糊匹配 |
+
+#### 新增/修改客户请求
+
+```json
+{
+  "name": "杭州星河贸易",
+  "contactName": "李四",
+  "contactPhone": "13811112222",
+  "level": "VIP",
+  "source": "展会",
+  "region": "浙江杭州",
+  "ownerUserId": 2,
+  "status": "ACTIVE",
+  "remark": "重点跟进"
+}
+```
+
+#### 新增/修改客户地址请求
+
+```json
+{
+  "receiverName": "王五",
+  "receiverPhone": "13900000000",
+  "province": "浙江省",
+  "city": "杭州市",
+  "district": "西湖区",
+  "detailAddress": "文三路 100 号",
+  "defaultFlag": true,
+  "remark": "工作日配送"
+}
+```
+
+规则：
+
+- 每个客户最多一个默认地址。
+- 普通用户只能操作自己负责的客户和地址。
+- 管理员转移负责人会写入 `customer_owner_log`。
 
 #### 状态变更请求
 
@@ -301,7 +380,7 @@
 
 ## 5. V2.0 目标接口规划
 
-下表为客户中心目标接口规划，尚未实现。
+下表为客户中心目标接口规划。客户与地址基础接口已在第 2.5 节实现，其余接口仍未实现。
 
 ### 5.1 客户与地址
 

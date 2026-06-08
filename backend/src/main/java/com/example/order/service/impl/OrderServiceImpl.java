@@ -5,9 +5,13 @@ import com.example.order.common.BusinessException;
 import com.example.order.common.OrderStatusEnum;
 import com.example.order.common.Result;
 import com.example.order.dto.*;
+import com.example.order.entity.Customer;
+import com.example.order.entity.CustomerAddress;
 import com.example.order.entity.Order;
 import com.example.order.entity.Product;
 import com.example.order.entity.User;
+import com.example.order.repository.CustomerAddressRepository;
+import com.example.order.repository.CustomerRepository;
 import com.example.order.repository.OrderRepository;
 import com.example.order.repository.ProductRepository;
 import com.example.order.repository.UserRepository;
@@ -28,6 +32,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -36,6 +41,11 @@ public class OrderServiceImpl implements OrderService {
     private final OrderRepository orderRepository;
     private final ProductRepository productRepository;
     private final UserRepository userRepository;
+    private final CustomerRepository customerRepository;
+    private final CustomerAddressRepository customerAddressRepository;
+
+    private record OrderAddressSnapshot(Customer customer, CustomerAddress address, String addressText) {
+    }
 
     private Long getCurrentUserId() {
         return StpUtil.getLoginIdAsLong();
@@ -59,6 +69,21 @@ public class OrderServiceImpl implements OrderService {
         vo.setUsername(order.getUser().getUsername());
         vo.setProductId(order.getProduct().getId());
         vo.setProductName(order.getProduct().getName());
+        if (order.getCustomer() != null) {
+            vo.setCustomerId(order.getCustomer().getId());
+            vo.setCustomerName(order.getCustomer().getName());
+        }
+        if (order.getCustomerAddress() != null) {
+            vo.setCustomerAddressId(order.getCustomerAddress().getId());
+        }
+        if (order.getOwnerUser() != null) {
+            vo.setOwnerUserId(order.getOwnerUser().getId());
+            vo.setOwnerUsername(order.getOwnerUser().getUsername());
+        }
+        vo.setCustomerNameSnapshot(order.getCustomerNameSnapshot());
+        vo.setCustomerContactNameSnapshot(order.getCustomerContactNameSnapshot());
+        vo.setCustomerContactPhoneSnapshot(order.getCustomerContactPhoneSnapshot());
+        vo.setAddressSnapshot(order.getAddressSnapshot());
         vo.setUnitPrice(order.getUnitPrice());
         vo.setQuantity(order.getQuantity());
         vo.setTotalAmount(order.getTotalAmount());
@@ -84,6 +109,64 @@ public class OrderServiceImpl implements OrderService {
 
     private void restoreStock(Product product, int quantity) {
         product.setStock(product.getStock() + quantity);
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private String limit(String value, int maxLength) {
+        if (value == null || value.length() <= maxLength) {
+            return value;
+        }
+        return value.substring(0, maxLength);
+    }
+
+    private boolean hasCustomerAddress(Long customerId, Long customerAddressId) {
+        return customerId != null || customerAddressId != null;
+    }
+
+    private OrderAddressSnapshot resolveAddressSnapshot(Long customerId, Long customerAddressId) {
+        if (!hasCustomerAddress(customerId, customerAddressId)) {
+            return null;
+        }
+        if (customerId == null || customerAddressId == null) {
+            throw new BusinessException(400, "创建客户订单时必须同时选择客户和地址");
+        }
+
+        Customer customer = customerRepository.findById(customerId)
+                .orElseThrow(() -> new BusinessException(404, "客户不存在"));
+        if (!StpUtil.hasRole("ADMIN") && !customer.getOwner().getId().equals(getCurrentUserId())) {
+            throw new BusinessException(403, "无权使用该客户创建订单");
+        }
+
+        CustomerAddress address = customerAddressRepository.findByCustomerIdAndId(customerId, customerAddressId)
+                .orElseThrow(() -> new BusinessException(404, "客户地址不存在"));
+        String addressText = Stream.of(address.getProvince(), address.getCity(), address.getDistrict(), address.getDetailAddress())
+                .filter(Objects::nonNull)
+                .filter(item -> !item.isBlank())
+                .collect(Collectors.joining(" "));
+        String snapshotText = "%s，收货人：%s，电话：%s".formatted(addressText, address.getReceiverName(), address.getReceiverPhone());
+        return new OrderAddressSnapshot(customer, address, snapshotText);
+    }
+
+    private void applyAddressSnapshot(Order order, OrderAddressSnapshot snapshot) {
+        if (snapshot == null) {
+            return;
+        }
+        Customer customer = snapshot.customer();
+        order.setCustomer(customer);
+        order.setCustomerAddress(snapshot.address());
+        order.setOwnerUser(customer.getOwner());
+        order.setCustomerNameSnapshot(limit(customer.getName(), 100));
+        order.setCustomerContactNameSnapshot(limit(customer.getContactName(), 50));
+        order.setCustomerContactPhoneSnapshot(limit(customer.getContactPhone(), 30));
+        order.setAddressSnapshot(limit(snapshot.addressText(), 500));
+        order.setAddress(limit(snapshot.addressText(), 255));
     }
 
     @Override
@@ -170,6 +253,7 @@ public class OrderServiceImpl implements OrderService {
 
         Product product = getProductForUpdate(request.getProductId());
         deductStock(product, request.getQuantity());
+        OrderAddressSnapshot addressSnapshot = resolveAddressSnapshot(request.getCustomerId(), request.getCustomerAddressId());
 
         User user = userRepository.findById(currentUserId).orElseThrow();
 
@@ -182,7 +266,8 @@ public class OrderServiceImpl implements OrderService {
         order.setUnitPrice(product.getPrice());
         order.setQuantity(request.getQuantity());
         order.setTotalAmount(totalAmount);
-        order.setAddress(request.getAddress());
+        order.setAddress(limit(trimToNull(request.getAddress()), 255));
+        applyAddressSnapshot(order, addressSnapshot);
         order.setStatus(OrderStatusEnum.PENDING);
 
         orderRepository.save(order);
@@ -215,7 +300,9 @@ public class OrderServiceImpl implements OrderService {
         }
 
         order.setQuantity(request.getQuantity());
-        order.setAddress(request.getAddress());
+        order.setAddress(limit(trimToNull(request.getAddress()), 255));
+        OrderAddressSnapshot addressSnapshot = resolveAddressSnapshot(request.getCustomerId(), request.getCustomerAddressId());
+        applyAddressSnapshot(order, addressSnapshot);
 
         BigDecimal totalAmount = order.getUnitPrice().multiply(BigDecimal.valueOf(request.getQuantity()));
         order.setTotalAmount(totalAmount);

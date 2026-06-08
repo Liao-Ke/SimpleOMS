@@ -11,5 +11,9 @@ public class OrderUpdateRequest {
     @Min(value = 1, message = "订购数量必须大于0")
     private Integer quantity;
 
+    private Long customerId;
+
+    private Long customerAddressId;
+
     private String address;
 }

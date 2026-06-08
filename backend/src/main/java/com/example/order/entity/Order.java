@@ -31,6 +31,30 @@ public class Order {
     @JoinColumn(name = "product_id", nullable = false, foreignKey = @ForeignKey(name = "fk_order_product"))
     private Product product;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "customer_id", foreignKey = @ForeignKey(name = "fk_order_customer"))
+    private Customer customer;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "customer_address_id", foreignKey = @ForeignKey(name = "fk_order_customer_address"))
+    private CustomerAddress customerAddress;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "owner_user_id", foreignKey = @ForeignKey(name = "fk_order_owner_user"))
+    private User ownerUser;
+
+    @Column(name = "customer_name_snapshot", length = 100)
+    private String customerNameSnapshot;
+
+    @Column(name = "customer_contact_name_snapshot", length = 50)
+    private String customerContactNameSnapshot;
+
+    @Column(name = "customer_contact_phone_snapshot", length = 30)
+    private String customerContactPhoneSnapshot;
+
+    @Column(name = "address_snapshot", length = 500)
+    private String addressSnapshot;
+
     @Column(name = "unit_price", columnDefinition = "DECIMAL(10,2)", nullable = false)
     private BigDecimal unitPrice;
 

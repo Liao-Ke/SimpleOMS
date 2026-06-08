@@ -2,7 +2,7 @@
 
 ## 目标
 
-SimpleOMS 当前是前后端分离的轻量级订单管理系统，稳定范围包含登录/退出、普通用户订单管理，以及 `ADMIN` 管理员的产品管理、用户管理和全站订单处理。
+SimpleOMS 当前是前后端分离的轻量级订单管理系统，稳定范围包含登录/退出、普通用户订单管理、客户与客户地址管理，以及 `ADMIN` 管理员的产品管理、用户管理和全站订单处理。
 
 2026-06-08 已整合客户中心订单管理系统 PRD。后续架构目标是以订单为核心聚合，连接客户、地址、商品、库存、审批、收退款、出库、交付、退货退款、日志追溯和经营报表，形成可审计的业务闭环。
 
@@ -20,7 +20,9 @@ SimpleOMS 当前是前后端分离的轻量级订单管理系统，稳定范围�
 - 登录接口返回 Sa-Token token 和用户信息：`id`、`username`、`role`。
 - `StpInterfaceImpl` 从数据库读取当前用户角色。
 - 普通用户只能访问自己的订单。
+- 普通用户只能访问自己负责的客户和客户地址。
 - `ADMIN` 可访问 `/api/admin/products`、`/api/admin/users`，并在 `/api/orders` 获得全站订单视角。
+- `ADMIN` 可查看全量客户，并可分配或转移客户负责人。
 - 被禁用用户不能登录；当前版本不主动踢出已登录 token。
 
 ## 当前领域模型
@@ -28,6 +30,12 @@ SimpleOMS 当前是前后端分离的轻量级订单管理系统，稳定范围�
 ```mermaid
 erDiagram
     SYS_USER ||--o{ ORDER_INFO : creates
+    SYS_USER ||--o{ CUSTOMER : owns
+    SYS_USER ||--o{ CUSTOMER_OWNER_LOG : operates
+    CUSTOMER ||--o{ CUSTOMER_ADDRESS : has
+    CUSTOMER ||--o{ CUSTOMER_OWNER_LOG : records
+    CUSTOMER ||--o{ ORDER_INFO : snapshots
+    CUSTOMER_ADDRESS ||--o{ ORDER_INFO : selected_by
     PRODUCT ||--o{ ORDER_INFO : selected_by
 
     SYS_USER {
@@ -50,11 +58,60 @@ erDiagram
         datetime update_time
     }
 
+    CUSTOMER {
+        bigint id
+        varchar customer_no
+        varchar name
+        varchar contact_name
+        varchar contact_phone
+        varchar level
+        varchar source
+        varchar region
+        bigint owner_user_id
+        varchar status
+        varchar remark
+        datetime create_time
+        datetime update_time
+    }
+
+    CUSTOMER_ADDRESS {
+        bigint id
+        bigint customer_id
+        varchar receiver_name
+        varchar receiver_phone
+        varchar province
+        varchar city
+        varchar district
+        varchar detail_address
+        boolean default_flag
+        varchar remark
+        datetime create_time
+        datetime update_time
+    }
+
+    CUSTOMER_OWNER_LOG {
+        bigint id
+        bigint customer_id
+        bigint from_owner_user_id
+        bigint to_owner_user_id
+        bigint operator_user_id
+        varchar action_type
+        varchar remark
+        datetime create_time
+    }
+
     ORDER_INFO {
         bigint id
         varchar order_no
         bigint user_id
         bigint product_id
+        bigint customer_id
+        bigint customer_address_id
+        bigint owner_user_id
+        varchar customer_name_snapshot
+        varchar customer_contact_name_snapshot
+        varchar customer_contact_phone_snapshot
+        varchar address_snapshot
         decimal unit_price
         int quantity
         decimal total_amount
@@ -65,7 +122,7 @@ erDiagram
     }
 ```
 
-当前 `order_info` 是单商品订单，`unit_price` 是产品单价快照，`product.stock` 表示当前可用库存。
+当前 `order_info` 仍是单商品订单，`unit_price` 是产品单价快照；当订单选择客户地址时，会保存客户名称、联系人、电话和收货地址快照。`product.stock` 表示当前可用库存。
 
 ## 当前业务规则
 
@@ -76,6 +133,9 @@ erDiagram
 - 修改订单内容仍限订单所属用户本人，管理员不代替普通用户修改订单数量或地址。
 - 创建订单按数量扣减产品可用库存；修改待处理订单按新旧数量差额调整库存；取消或删除待处理订单回补库存；完成订单保持库存扣减结果。
 - 订单写操作在事务内通过订单行和产品行悲观写锁串行化，降低并发重复调整与超卖风险。
+- 客户由当前负责人归属，普通用户只能维护自己负责的客户；管理员可查看全量客户、创建客户时指定负责人、转移负责人。
+- 客户地址支持多个地址，每次设置默认地址会清除同客户下其他默认标记，保证最多一个默认地址。
+- 使用客户地址创建订单时，后端校验客户归属与地址归属，并将客户和地址信息写入订单快照；客户或地址后续修改不影响历史订单展示。
 
 ## 当前前端数据流
 
@@ -83,6 +143,8 @@ erDiagram
 - `frontend/src/router/index.ts` 通过 `requiresAuth` 与 `requiresAdmin` 做路由守卫。
 - `frontend/src/api/client.ts` 自动携带 token，收到 401 后清空本地登录态并跳转登录页。
 - 管理员页面位于 `frontend/src/views/admin/`，使用 TDesign 表格、筛选、弹窗、加载、空状态和错误状态。
+- 客户管理页面位于 `frontend/src/views/CustomerListView.vue`，普通用户看到自己负责的客户，管理员可筛选负责人并转移客户。
+- 订单弹窗支持选择客户和客户地址，订单详情抽屉展示客户与地址快照。
 
 ## 客户中心目标架构
 
@@ -155,8 +217,9 @@ stateDiagram-v2
 
 ## 已知限制
 
-- 当前无客户、客户地址、订单多明细、审批、支付、出库、退货、库存流水、报表和操作审计日志。
+- 当前已具备客户、客户地址和负责人转移记录，但仍无通用操作审计日志。
+- 当前无订单多明细、审批、支付、出库、退货、库存流水和报表。
 - 当前仅有 `ADMIN` / `USER` 两类角色，未区分业务员、财务人员、仓库人员及细粒度权限。
 - 当前 `product.stock` 是可用库存快照，没有实际库存、占用库存和库存流水。
 - 禁用用户不会立即踢出已有 token。
-- 订单表没有库存占用标记；已有历史订单启用库存联动前需要人工对账。
+- 订单表没有库存占用标记；已有历史订单启用库存三口径前需要人工对账。

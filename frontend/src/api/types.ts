@@ -69,6 +69,98 @@ export interface ResetPasswordRequest {
   newPassword: string
 }
 
+export type CustomerStatus = 'ACTIVE' | 'DISABLED'
+
+export interface CustomerAddress {
+  id: number
+  customerId: number
+  receiverName: string
+  receiverPhone: string
+  province?: string
+  city?: string
+  district?: string
+  detailAddress: string
+  defaultFlag: boolean
+  remark?: string
+  createTime: string
+  updateTime?: string
+}
+
+export interface CustomerOwnerLog {
+  id: number
+  customerId: number
+  fromOwnerUserId?: number
+  fromOwnerUsername?: string
+  toOwnerUserId: number
+  toOwnerUsername: string
+  operatorUserId: number
+  operatorUsername: string
+  actionType: 'ASSIGN' | 'TRANSFER' | string
+  remark?: string
+  createTime: string
+}
+
+export interface CustomerRecord {
+  id: number
+  customerNo: string
+  name: string
+  contactName: string
+  contactPhone: string
+  level?: string
+  source?: string
+  region?: string
+  ownerUserId: number
+  ownerUsername: string
+  status: CustomerStatus
+  statusText: string
+  remark?: string
+  createTime: string
+  updateTime?: string
+}
+
+export interface CustomerDetail extends CustomerRecord {
+  addresses: CustomerAddress[]
+  ownerLogs: CustomerOwnerLog[]
+}
+
+export interface CustomerQueryParams {
+  page?: number
+  size?: number
+  keyword?: string
+  ownerUserId?: number
+  level?: string
+  status?: CustomerStatus
+  region?: string
+}
+
+export interface CustomerPayload {
+  name: string
+  contactName: string
+  contactPhone: string
+  level?: string
+  source?: string
+  region?: string
+  ownerUserId?: number
+  status?: CustomerStatus
+  remark?: string
+}
+
+export interface CustomerOwnerPayload {
+  ownerUserId: number
+  remark?: string
+}
+
+export interface CustomerAddressPayload {
+  receiverName: string
+  receiverPhone: string
+  province?: string
+  city?: string
+  district?: string
+  detailAddress: string
+  defaultFlag?: boolean
+  remark?: string
+}
+
 export type OrderStatus = 0 | 1 | 2
 
 export interface OrderRecord {
@@ -78,6 +170,15 @@ export interface OrderRecord {
   username: string
   productId: number
   productName: string
+  customerId?: number
+  customerName?: string
+  customerAddressId?: number
+  ownerUserId?: number
+  ownerUsername?: string
+  customerNameSnapshot?: string
+  customerContactNameSnapshot?: string
+  customerContactPhoneSnapshot?: string
+  addressSnapshot?: string
   unitPrice: number
   quantity: number
   totalAmount: number
@@ -109,11 +210,15 @@ export interface OrderQueryParams {
 
 export interface OrderCreatePayload {
   productId: number
+  customerId?: number
+  customerAddressId?: number
   quantity: number
   address?: string
 }
 
 export interface OrderUpdatePayload {
+  customerId?: number
+  customerAddressId?: number
   quantity: number
   address?: string
 }

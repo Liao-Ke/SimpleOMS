@@ -3,7 +3,8 @@ import { computed, reactive, ref, watch } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { createOrderApi, updateOrderApi } from '@/api/orders'
 import { listProductsApi } from '@/api/products'
-import type { OrderRecord, Product } from '@/api/types'
+import { listCustomerAddresses, listCustomers } from '@/api/customers'
+import type { CustomerAddress, CustomerRecord, OrderRecord, Product } from '@/api/types'
 import { ApiBusinessError } from '@/api/types'
 import { formatMoney } from '@/utils/format'
 
@@ -24,26 +25,37 @@ const dialogVisible = computed({
 })
 
 const products = ref<Product[]>([])
+const customers = ref<CustomerRecord[]>([])
+const addresses = ref<CustomerAddress[]>([])
 const productsLoading = ref(false)
+const customersLoading = ref(false)
+const addressesLoading = ref(false)
 const submitting = ref(false)
 const fieldError = reactive({
   productId: '',
+  customerId: '',
+  customerAddressId: '',
   quantity: '',
   address: '',
 })
 
 const form = reactive<{
   productId?: number
+  customerId?: number
+  customerAddressId?: number
   quantity: number
   address: string
 }>({
   productId: undefined,
+  customerId: undefined,
+  customerAddressId: undefined,
   quantity: 1,
   address: '',
 })
 
 const isEdit = computed(() => props.mode === 'edit')
 const selectedProduct = computed(() => products.value.find((item) => item.id === form.productId))
+const selectedAddress = computed(() => addresses.value.find((item) => item.id === form.customerAddressId))
 const unitPrice = computed(() => Number(isEdit.value ? props.order?.unitPrice || 0 : selectedProduct.value?.price || 0))
 const totalAmount = computed(() => unitPrice.value * Number(form.quantity || 0))
 
@@ -63,8 +75,47 @@ async function ensureProducts() {
   }
 }
 
+async function ensureCustomers() {
+  if (customers.value.length || customersLoading.value) {
+    return
+  }
+
+  customersLoading.value = true
+  try {
+    const data = await listCustomers({ page: 1, size: 100, status: 'ACTIVE' })
+    customers.value = data.records
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '客户列表加载失败'
+    MessagePlugin.error(message)
+  } finally {
+    customersLoading.value = false
+  }
+}
+
+async function loadAddresses(customerId?: number) {
+  addresses.value = []
+  form.customerAddressId = undefined
+  if (!customerId) {
+    return
+  }
+
+  addressesLoading.value = true
+  try {
+    addresses.value = await listCustomerAddresses(customerId)
+    const defaultAddress = addresses.value.find((item) => item.defaultFlag)
+    form.customerAddressId = defaultAddress?.id || addresses.value[0]?.id
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '客户地址加载失败'
+    MessagePlugin.error(message)
+  } finally {
+    addressesLoading.value = false
+  }
+}
+
 function clearErrors() {
   fieldError.productId = ''
+  fieldError.customerId = ''
+  fieldError.customerAddressId = ''
   fieldError.quantity = ''
   fieldError.address = ''
 }
@@ -74,12 +125,16 @@ function resetForm() {
 
   if (isEdit.value && props.order) {
     form.productId = props.order.productId
+    form.customerId = props.order.customerId
+    form.customerAddressId = props.order.customerAddressId
     form.quantity = props.order.quantity
     form.address = props.order.address || ''
     return
   }
 
   form.productId = undefined
+  form.customerId = undefined
+  form.customerAddressId = undefined
   form.quantity = 1
   form.address = ''
 }
@@ -89,6 +144,14 @@ function validateForm() {
 
   if (!isEdit.value && !form.productId) {
     fieldError.productId = '请选择产品'
+  }
+
+  if (!isEdit.value && !form.customerId) {
+    fieldError.customerId = '请选择客户'
+  }
+
+  if (form.customerId && !form.customerAddressId) {
+    fieldError.customerAddressId = '请选择客户地址'
   }
 
   if (!Number.isInteger(Number(form.quantity)) || Number(form.quantity) < 1) {
@@ -113,12 +176,16 @@ async function submitOrder() {
     if (isEdit.value && props.order) {
       await updateOrderApi(props.order.id, {
         quantity: Number(form.quantity),
+        customerId: form.customerId,
+        customerAddressId: form.customerAddressId,
         address: form.address.trim(),
       })
       MessagePlugin.success('订单修改成功')
     } else {
       await createOrderApi({
         productId: Number(form.productId),
+        customerId: form.customerId,
+        customerAddressId: form.customerAddressId,
         quantity: Number(form.quantity),
         address: form.address.trim(),
       })
@@ -130,6 +197,8 @@ async function submitOrder() {
   } catch (error) {
     if (error instanceof ApiBusinessError && error.code === 400) {
       fieldError.quantity = error.message
+    } else if (error instanceof ApiBusinessError && [403, 404, 409].includes(error.code)) {
+      MessagePlugin.warning(error.message)
     } else {
       const message = error instanceof Error ? error.message : '订单保存失败'
       MessagePlugin.error(message)
@@ -148,6 +217,21 @@ watch(
 
     resetForm()
     await ensureProducts()
+    await ensureCustomers()
+    if (form.customerId) {
+      await loadAddresses(form.customerId)
+      if (props.order?.customerAddressId) {
+        form.customerAddressId = props.order.customerAddressId
+      }
+    }
+  },
+)
+
+watch(
+  () => form.customerId,
+  async (customerId, oldCustomerId) => {
+    if (!dialogVisible.value || customerId === oldCustomerId) return
+    await loadAddresses(customerId)
   },
 )
 </script>
@@ -189,6 +273,46 @@ watch(
       </div>
 
       <div class="form-field">
+        <label class="field-label" for="order-customer">客户</label>
+        <t-select
+          id="order-customer"
+          v-model="form.customerId"
+          :loading="customersLoading"
+          placeholder="请选择客户"
+          filterable
+        >
+          <t-option v-for="customer in customers" :key="customer.id" :value="customer.id" :label="customer.name">
+            <div class="product-option">
+              <span>{{ customer.name }}</span>
+              <small>{{ customer.contactName }} / {{ customer.contactPhone }}</small>
+            </div>
+          </t-option>
+        </t-select>
+        <p v-if="fieldError.customerId" class="field-error">{{ fieldError.customerId }}</p>
+      </div>
+
+      <div class="form-field">
+        <label class="field-label" for="order-address-select">客户地址</label>
+        <t-select
+          id="order-address-select"
+          v-model="form.customerAddressId"
+          :disabled="!form.customerId"
+          :loading="addressesLoading"
+          placeholder="请选择客户地址"
+          clearable
+          filterable
+        >
+          <t-option v-for="address in addresses" :key="address.id" :value="address.id" :label="address.detailAddress">
+            <div class="product-option">
+              <span>{{ address.receiverName }} / {{ address.receiverPhone }}</span>
+              <small>{{ [address.province, address.city, address.district, address.detailAddress].filter(Boolean).join(' ') }}</small>
+            </div>
+          </t-option>
+        </t-select>
+        <p v-if="fieldError.customerAddressId" class="field-error">{{ fieldError.customerAddressId }}</p>
+      </div>
+
+      <div class="form-field">
         <label class="field-label" for="order-quantity">数量</label>
         <t-input-number
           id="order-quantity"
@@ -210,11 +334,15 @@ watch(
       </div>
 
       <div class="form-field">
-        <label class="field-label" for="order-address">收货地址/备注</label>
+        <label class="field-label" for="order-address">地址备注</label>
+        <div v-if="selectedAddress" class="readonly-product">
+          <strong>{{ selectedAddress.receiverName }} / {{ selectedAddress.receiverPhone }}</strong>
+          <span>{{ [selectedAddress.province, selectedAddress.city, selectedAddress.district, selectedAddress.detailAddress].filter(Boolean).join(' ') }}</span>
+        </div>
         <t-textarea
           id="order-address"
           v-model="form.address"
-          placeholder="请输入收货地址或备注"
+          placeholder="可填写补充备注；选择客户地址后以后端快照为准"
           :maxlength="255"
           show-limit-number
           :autosize="{ minRows: 3, maxRows: 5 }"

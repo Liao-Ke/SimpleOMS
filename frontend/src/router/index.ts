@@ -5,6 +5,7 @@ import LoginView from '@/views/LoginView.vue'
 import NotFoundView from '@/views/NotFoundView.vue'
 import ForbiddenView from '@/views/ForbiddenView.vue'
 import OrderListView from '@/views/OrderListView.vue'
+import CustomerListView from '@/views/CustomerListView.vue'
 import ProductListView from '@/views/admin/ProductListView.vue'
 import UserListView from '@/views/admin/UserListView.vue'
 import AdminOrderListView from '@/views/admin/AdminOrderListView.vue'
@@ -32,6 +33,12 @@ const router = createRouter({
           name: 'orders',
           component: OrderListView,
           meta: { title: '订单列表' },
+        },
+        {
+          path: 'customers',
+          name: 'customers',
+          component: CustomerListView,
+          meta: { title: '客户管理' },
         },
         {
           path: 'admin/products',

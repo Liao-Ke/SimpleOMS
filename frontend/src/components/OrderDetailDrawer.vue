@@ -70,6 +70,28 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder') {
               <dt>订单 ID</dt>
               <dd class="number-text">{{ props.order.id }}</dd>
             </div>
+            <div v-if="props.order.ownerUsername">
+              <dt>订单负责人</dt>
+              <dd>{{ props.order.ownerUsername }}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section v-if="props.order.customerNameSnapshot || props.order.customerName" class="detail-section">
+          <h3>客户快照</h3>
+          <dl>
+            <div>
+              <dt>客户</dt>
+              <dd>{{ props.order.customerNameSnapshot || props.order.customerName }}</dd>
+            </div>
+            <div v-if="props.order.customerContactNameSnapshot">
+              <dt>联系人</dt>
+              <dd>{{ props.order.customerContactNameSnapshot }}</dd>
+            </div>
+            <div v-if="props.order.customerContactPhoneSnapshot">
+              <dt>联系电话</dt>
+              <dd class="number-text">{{ props.order.customerContactPhoneSnapshot }}</dd>
+            </div>
           </dl>
         </section>
 
@@ -101,8 +123,8 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder') {
         </section>
 
         <section class="detail-section">
-          <h3>收货地址/备注</h3>
-          <p class="detail-address">{{ props.order.address || '未填写' }}</p>
+          <h3>收货地址快照</h3>
+          <p class="detail-address">{{ props.order.addressSnapshot || props.order.address || '未填写' }}</p>
         </section>
 
         <section class="detail-section">
