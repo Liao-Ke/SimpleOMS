@@ -4,6 +4,7 @@ import lombok.Data;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 public class OrderVO {
@@ -20,6 +21,8 @@ public class OrderVO {
     private String productUnitSnapshot;
     private BigDecimal costPriceSnapshot;
     private BigDecimal profitAmount;
+    private List<OrderItemVO> items;
+    private Integer itemCount;
     private Long customerId;
     private String customerName;
     private Long customerAddressId;

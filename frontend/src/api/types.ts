@@ -282,6 +282,26 @@ export interface CustomerAddressPayload {
 
 export type OrderStatus = 0 | 1 | 2
 
+export interface OrderItemRecord {
+  id?: number
+  productId: number
+  productName: string
+  productNoSnapshot?: string
+  productNameSnapshot?: string
+  productSpecSnapshot?: string
+  productUnitSnapshot?: string
+  unitPrice: number
+  costPriceSnapshot?: number | null
+  profitAmount?: number | null
+  quantity: number
+  discount?: number
+  lineAmount: number
+  shippedQuantity?: number
+  returnedQuantity?: number
+  createTime?: string
+  updateTime?: string
+}
+
 export interface OrderRecord {
   id: number
   orderNo: string
@@ -306,6 +326,8 @@ export interface OrderRecord {
   costPriceSnapshot?: number | null
   profitAmount?: number | null
   quantity: number
+  items?: OrderItemRecord[]
+  itemCount?: number
   totalAmount: number
   address?: string
   status: OrderStatus
@@ -334,18 +356,25 @@ export interface OrderQueryParams {
 }
 
 export interface OrderCreatePayload {
-  productId: number
+  productId?: number
   customerId?: number
   customerAddressId?: number
-  quantity: number
+  quantity?: number
+  items?: OrderItemPayload[]
   address?: string
 }
 
 export interface OrderUpdatePayload {
   customerId?: number
   customerAddressId?: number
-  quantity: number
+  quantity?: number
+  items?: OrderItemPayload[]
   address?: string
+}
+
+export interface OrderItemPayload {
+  productId: number
+  quantity: number
 }
 
 export interface OrderStatusPayload {

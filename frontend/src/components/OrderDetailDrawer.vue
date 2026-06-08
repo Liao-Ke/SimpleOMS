@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { OrderRecord } from '@/api/types'
+import type { OrderItemRecord, OrderRecord } from '@/api/types'
 import { formatMoney } from '@/utils/format'
 import StatusTag from './StatusTag.vue'
 
@@ -22,6 +22,37 @@ const drawerVisible = computed({
   get: () => props.visible,
   set: (value: boolean) => emit('update:visible', value),
 })
+
+const orderItems = computed<OrderItemRecord[]>(() => {
+  if (!props.order) {
+    return []
+  }
+
+  if (props.order.items?.length) {
+    return props.order.items
+  }
+
+  return [{
+    productId: props.order.productId,
+    productName: props.order.productName,
+    productNoSnapshot: props.order.productNoSnapshot,
+    productNameSnapshot: props.order.productNameSnapshot,
+    productSpecSnapshot: props.order.productSpecSnapshot,
+    productUnitSnapshot: props.order.productUnitSnapshot,
+    unitPrice: props.order.unitPrice,
+    costPriceSnapshot: props.order.costPriceSnapshot,
+    profitAmount: props.order.profitAmount,
+    quantity: props.order.quantity,
+    discount: 1,
+    lineAmount: props.order.totalAmount,
+    shippedQuantity: 0,
+    returnedQuantity: 0,
+  }]
+})
+
+function displayItemName(item: OrderItemRecord) {
+  return item.productNameSnapshot || item.productName
+}
 
 function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder') {
   if (!props.order) {
@@ -45,7 +76,7 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder') {
     v-model:visible="drawerVisible"
     attach="body"
     header="订单详情"
-    size="480px"
+    size="min(720px, 100vw)"
     :footer="false"
     destroy-on-close
   >
@@ -96,37 +127,57 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder') {
         </section>
 
         <section class="detail-section">
-          <h3>产品信息</h3>
-          <dl>
-            <div v-if="props.order.productNoSnapshot">
-              <dt>商品编号</dt>
-              <dd class="number-text">{{ props.order.productNoSnapshot }}</dd>
-            </div>
-            <div>
-              <dt>商品名称</dt>
-              <dd>{{ props.order.productNameSnapshot || props.order.productName }}</dd>
-            </div>
-            <div>
-              <dt>产品 ID</dt>
-              <dd class="number-text">{{ props.order.productId }}</dd>
-            </div>
-            <div v-if="props.order.productSpecSnapshot">
-              <dt>规格型号</dt>
-              <dd>{{ props.order.productSpecSnapshot }}</dd>
-            </div>
-            <div v-if="props.order.productUnitSnapshot">
-              <dt>单位</dt>
-              <dd>{{ props.order.productUnitSnapshot }}</dd>
-            </div>
-            <div>
-              <dt>单价快照</dt>
-              <dd class="number-text">{{ formatMoney(props.order.unitPrice) }}</dd>
-            </div>
-            <div>
-              <dt>数量</dt>
-              <dd class="number-text">{{ props.order.quantity }}</dd>
-            </div>
-          </dl>
+          <h3>商品明细</h3>
+          <div class="item-list">
+            <article v-for="item in orderItems" :key="item.id || `${item.productId}-${item.productNoSnapshot}`" class="item-card">
+              <div class="item-card__head">
+                <strong>{{ displayItemName(item) }}</strong>
+                <span v-if="item.productNoSnapshot" class="number-text">{{ item.productNoSnapshot }}</span>
+              </div>
+              <dl class="item-grid">
+                <div>
+                  <dt>产品 ID</dt>
+                  <dd class="number-text">{{ item.productId }}</dd>
+                </div>
+                <div v-if="item.productSpecSnapshot">
+                  <dt>规格</dt>
+                  <dd>{{ item.productSpecSnapshot }}</dd>
+                </div>
+                <div v-if="item.productUnitSnapshot">
+                  <dt>单位</dt>
+                  <dd>{{ item.productUnitSnapshot }}</dd>
+                </div>
+                <div>
+                  <dt>单价</dt>
+                  <dd class="number-text">{{ formatMoney(item.unitPrice) }}</dd>
+                </div>
+                <div>
+                  <dt>数量</dt>
+                  <dd class="number-text">{{ item.quantity }}</dd>
+                </div>
+                <div>
+                  <dt>小计</dt>
+                  <dd class="money-text">{{ formatMoney(item.lineAmount) }}</dd>
+                </div>
+                <div v-if="item.costPriceSnapshot !== null && item.costPriceSnapshot !== undefined">
+                  <dt>成本</dt>
+                  <dd class="number-text">{{ formatMoney(item.costPriceSnapshot) }}</dd>
+                </div>
+                <div v-if="item.profitAmount !== null && item.profitAmount !== undefined">
+                  <dt>利润</dt>
+                  <dd class="number-text">{{ formatMoney(item.profitAmount) }}</dd>
+                </div>
+                <div>
+                  <dt>已出库</dt>
+                  <dd class="number-text">{{ item.shippedQuantity || 0 }}</dd>
+                </div>
+                <div>
+                  <dt>已退货</dt>
+                  <dd class="number-text">{{ item.returnedQuantity || 0 }}</dd>
+                </div>
+              </dl>
+            </article>
+          </div>
         </section>
 
         <section class="detail-section">
@@ -255,6 +306,50 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder') {
   overflow-wrap: anywhere;
 }
 
+.item-list {
+  display: grid;
+  gap: 10px;
+}
+
+.item-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  background: var(--oms-bg-raised);
+  border: 1px solid var(--oms-border-soft);
+  border-radius: var(--oms-radius-md);
+}
+
+.item-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.item-card__head strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.item-card__head span {
+  flex: 0 0 auto;
+  color: var(--oms-text-muted);
+  font-size: 13px;
+}
+
+.item-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px !important;
+}
+
+.item-grid div {
+  display: grid !important;
+  grid-template-columns: 72px minmax(0, 1fr) !important;
+  gap: 8px !important;
+}
+
 .drawer-actions {
   display: flex;
   flex-wrap: wrap;
@@ -267,6 +362,20 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder') {
   .detail-section dl div {
     grid-template-columns: 1fr;
     gap: 2px;
+  }
+
+  .item-card__head,
+  .item-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .item-card__head {
+    display: grid;
+  }
+
+  .item-grid div {
+    grid-template-columns: 1fr !important;
+    gap: 2px !important;
   }
 }
 </style>

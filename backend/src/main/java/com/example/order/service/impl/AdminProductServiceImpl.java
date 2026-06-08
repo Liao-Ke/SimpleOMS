@@ -5,6 +5,7 @@ import com.example.order.common.ProductStatusEnum;
 import com.example.order.common.Result;
 import com.example.order.dto.*;
 import com.example.order.entity.Product;
+import com.example.order.repository.OrderItemRepository;
 import com.example.order.repository.OrderRepository;
 import com.example.order.repository.ProductRepository;
 import com.example.order.service.AdminProductService;
@@ -34,6 +35,7 @@ public class AdminProductServiceImpl implements AdminProductService {
 
     private final ProductRepository productRepository;
     private final OrderRepository orderRepository;
+    private final OrderItemRepository orderItemRepository;
     private final InventoryService inventoryService;
 
     private ProductStatusEnum getStatus(Product product) {
@@ -248,7 +250,7 @@ public class AdminProductServiceImpl implements AdminProductService {
         Product product = productRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new BusinessException(404, "产品不存在"));
 
-        if (orderRepository.existsByProductId(id)) {
+        if (orderRepository.existsByProductId(id) || orderItemRepository.existsByProduct_Id(id)) {
             throw new BusinessException(409, "该产品已被订单引用，无法删除");
         }
 

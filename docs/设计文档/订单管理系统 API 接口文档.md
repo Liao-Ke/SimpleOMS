@@ -9,10 +9,11 @@
 | V2.1 | 2026-06-08 | - | 实现客户、地址、负责人转移与订单地址快照接口 |
 | V2.2 | 2026-06-08 | - | 实现商品扩展字段、状态管理、成本脱敏和订单商品快照 |
 | V2.3 | 2026-06-08 | - | 实现库存三口径、入库、调整和库存流水接口 |
+| V2.4 | 2026-06-08 | - | 实现订单多明细、明细商品快照和多商品库存联动 |
 
 ---
 
-> **范围说明**：第 1-4 节描述当前已实现 API；第 5 节为 V2.0 目标接口规划。当前已实现客户与地址基础接口、负责人转移、订单客户地址快照、商品扩展字段、商品状态管理、成本脱敏、单商品订单商品快照、库存三口径、入库、库存调整和库存流水；审批、支付、独立出库、退货、报表等接口仍为后续规划。
+> **范围说明**：第 1-4 节描述当前已实现 API；第 5 节为 V2.0 目标接口规划。当前已实现客户与地址基础接口、负责人转移、订单客户地址快照、商品扩展字段、商品状态管理、成本脱敏、多明细订单商品快照、库存三口径、入库、库存调整和库存流水；审批、支付、独立出库、退货、报表等接口仍为后续规划。
 
 ## 1. 通用规范
 
@@ -237,7 +238,7 @@
 | --- | --- | --- | --- |
 | page | int | 否 | 页码，从 1 开始，默认 1 |
 | size | int | 否 | 每页条数，默认 10 |
-| productName | string | 否 | 产品名称模糊匹配 |
+| productName | string | 否 | 产品名称模糊匹配，匹配订单主表摘要和订单明细商品快照 |
 | status | int | 否 | 0 待处理、1 已完成、2 已取消 |
 | startTime | string | 否 | 开始时间，格式 `yyyy-MM-dd HH:mm:ss` |
 | endTime | string | 否 | 结束时间，格式 `yyyy-MM-dd HH:mm:ss` |
@@ -252,12 +253,12 @@
 | orderNo | string | 订单编号 |
 | userId | long | 下单用户 ID |
 | username | string | 下单用户名 |
-| productId | long | 产品 ID |
-| productName | string | 产品名称 |
-| productNoSnapshot | string | 下单时商品编号快照 |
-| productNameSnapshot | string | 下单时商品名称快照 |
-| productSpecSnapshot | string | 下单时规格型号快照 |
-| productUnitSnapshot | string | 下单时单位快照 |
+| productId | long | 首个明细产品 ID，兼容旧列表字段 |
+| productName | string | 首个明细当前产品名称，兼容旧列表字段 |
+| productNoSnapshot | string | 首个明细下单时商品编号快照 |
+| productNameSnapshot | string | 首个明细下单时商品名称快照 |
+| productSpecSnapshot | string | 首个明细下单时规格型号快照 |
+| productUnitSnapshot | string | 首个明细下单时单位快照 |
 | customerId | long | 客户 ID，旧订单可为空 |
 | customerName | string | 当前客户名称，旧订单可为空 |
 | customerAddressId | long | 客户地址 ID，旧订单可为空 |
@@ -267,10 +268,12 @@
 | customerContactNameSnapshot | string | 下单时客户联系人快照 |
 | customerContactPhoneSnapshot | string | 下单时客户电话快照 |
 | addressSnapshot | string | 下单时客户地址快照 |
-| unitPrice | decimal | 下单单价快照 |
-| costPriceSnapshot | decimal | 下单成本价快照；仅管理员可见，普通用户返回 `null` |
-| profitAmount | decimal | 利润金额；仅管理员可见，普通用户返回 `null` |
-| quantity | int | 数量 |
+| unitPrice | decimal | 首个明细下单单价快照，兼容旧列表字段 |
+| costPriceSnapshot | decimal | 首个明细下单成本价快照；仅管理员可见，普通用户返回 `null` |
+| profitAmount | decimal | 订单利润金额；仅管理员可见，普通用户返回 `null` |
+| quantity | int | 订单总数量 |
+| itemCount | int | 商品明细行数 |
+| items | array | 订单明细列表 |
 | totalAmount | decimal | 总金额 |
 | address | string | 收货地址/备注 |
 | status | int | 状态值 |
@@ -278,14 +281,38 @@
 | createTime | string | 创建时间 |
 | updateTime | string | 更新时间 |
 
+#### 订单明细字段
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | long | 明细 ID |
+| productId | long | 产品 ID |
+| productName | string | 当前产品名称 |
+| productNoSnapshot | string | 下单时商品编号快照 |
+| productNameSnapshot | string | 下单时商品名称快照 |
+| productSpecSnapshot | string | 下单时规格型号快照 |
+| productUnitSnapshot | string | 下单时单位快照 |
+| unitPrice | decimal | 下单单价快照 |
+| costPriceSnapshot | decimal | 下单成本价快照；仅管理员可见，普通用户返回 `null` |
+| profitAmount | decimal | 明细利润；仅管理员可见，普通用户返回 `null` |
+| quantity | int | 明细数量 |
+| discount | decimal | 明细折扣，当前固定为 `1.00` |
+| lineAmount | decimal | 明细小计 |
+| shippedQuantity | int | 已出库数量，当前固定为 `0` |
+| returnedQuantity | int | 已退货数量，当前固定为 `0` |
+| createTime | string | 创建时间 |
+| updateTime | string | 更新时间 |
+
 #### 创建订单请求
 
 ```json
 {
-  "productId": 1,
   "customerId": 1,
   "customerAddressId": 1,
-  "quantity": 3,
+  "items": [
+    { "productId": 1, "quantity": 2 },
+    { "productId": 2, "quantity": 1 }
+  ],
   "address": "补充备注"
 }
 ```
@@ -293,11 +320,11 @@
 规则：
 
 - 新订单归属于当前登录用户。
-- 数量必须大于 0。
-- 后端按产品单价和数量计算金额。
-- 创建时扣减产品当前可用库存，库存不足返回 `409`。
+- `items` 至少包含一条明细，明细数量必须大于 0；为兼容旧客户端，仍支持 `productId + quantity` 单商品请求。
+- 后端按明细单价、数量和折扣计算明细小计，再汇总订单金额；当前折扣固定为 `1.00`。
+- 创建时按明细商品占用库存并减少可用库存，任一商品库存不足返回 `409`。
 - 创建时仅允许选择上架商品；下架或停用商品返回 `409`。
-- 创建时保存商品编号、名称、规格、单位、单价和成本价快照；商品资料后续修改不影响历史订单。
+- 创建时逐明细保存商品编号、名称、规格、单位、单价和成本价快照；商品资料后续修改不影响历史订单。
 - 传入 `customerId` 时必须同时传入 `customerAddressId`，后端校验客户归属和地址归属。
 - 使用客户地址创建订单时，后端保存客户名称、联系人、联系电话和地址快照；客户或地址后续修改不影响历史订单。
 - 管理员也不代替其他用户创建订单。
@@ -308,7 +335,10 @@
 {
   "customerId": 1,
   "customerAddressId": 1,
-  "quantity": 5,
+  "items": [
+    { "productId": 1, "quantity": 1 },
+    { "productId": 3, "quantity": 2 }
+  ],
   "address": "补充备注"
 }
 ```
@@ -317,8 +347,9 @@
 
 - 仅订单所属用户可修改。
 - 仅待处理订单可修改。
-- 仅可修改数量、地址/备注和客户地址快照，不可修改产品或所属用户。
-- 数量变化按新旧数量差额调整产品库存，库存不足返回 `409`。
+- 可修改商品明细、地址/备注和客户地址快照，不可修改所属用户。
+- 明细变化按商品维度计算新旧数量差额并调整占用库存，库存不足返回 `409`。
+- 为兼容旧客户端，未传 `items` 但传入 `quantity` 时按首个明细/旧主表商品修改数量。
 
 ### 2.5 客户与地址模块
 

@@ -88,7 +88,17 @@ const statusOptions = [
 const orderRows = computed(() => (Array.isArray(listState.records) ? listState.records : []))
 
 function displayProductName(order: OrderRecord) {
-  return order.productNameSnapshot || order.productName
+  const items = order.items?.length ? order.items : []
+  const firstName = items[0]?.productNameSnapshot || items[0]?.productName || order.productNameSnapshot || order.productName
+  const count = order.itemCount || items.length
+  return count > 1 ? `${firstName} 等 ${count} 项` : firstName
+}
+
+function displayProductTitle(order: OrderRecord) {
+  if (!order.items?.length) {
+    return displayProductName(order)
+  }
+  return order.items.map((item) => item.productNameSnapshot || item.productName).join(' / ')
 }
 
 const confirmConfig = computed(() => {
@@ -435,7 +445,7 @@ onMounted(() => {
               <tbody>
                 <tr v-for="order in orderRows" :key="order.id" :class="`row-status--${order.status}`">
                   <td class="number-text order-no" :title="order.orderNo">{{ order.orderNo }}</td>
-                  <td class="product-name" :title="displayProductName(order)">{{ displayProductName(order) }}</td>
+                  <td class="product-name" :title="displayProductTitle(order)">{{ displayProductName(order) }}</td>
                   <td class="number-text align-right">{{ formatMoney(order.unitPrice) }}</td>
                   <td class="number-text align-center">{{ order.quantity }}</td>
                   <td class="money-text align-right">{{ formatMoney(order.totalAmount) }}</td>
@@ -477,7 +487,7 @@ onMounted(() => {
                 <span class="number-text">{{ order.orderNo }}</span>
                 <StatusTag :status="order.status" :text="order.statusText" />
               </div>
-              <strong>{{ displayProductName(order) }}</strong>
+              <strong :title="displayProductTitle(order)">{{ displayProductName(order) }}</strong>
               <div class="mobile-order__meta">
                 <span>数量 <b class="number-text">{{ order.quantity }}</b></span>
                 <span class="money-text">{{ formatMoney(order.totalAmount) }}</span>

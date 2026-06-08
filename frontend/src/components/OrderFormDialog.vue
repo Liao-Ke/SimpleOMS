@@ -1,12 +1,21 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
+import { AddIcon, DeleteIcon } from 'tdesign-icons-vue-next'
 import { createOrderApi, updateOrderApi } from '@/api/orders'
 import { listProductsApi } from '@/api/products'
 import { listCustomerAddresses, listCustomers } from '@/api/customers'
-import type { CustomerAddress, CustomerRecord, OrderRecord, Product } from '@/api/types'
+import type { CustomerAddress, CustomerRecord, OrderItemRecord, OrderRecord, Product } from '@/api/types'
 import { ApiBusinessError } from '@/api/types'
 import { formatMoney } from '@/utils/format'
+
+type ItemRow = {
+  key: number
+  productId?: number
+  quantity: number
+  productError: string
+  quantityError: string
+}
 
 const props = defineProps<{
   visible: boolean
@@ -31,33 +40,110 @@ const productsLoading = ref(false)
 const customersLoading = ref(false)
 const addressesLoading = ref(false)
 const submitting = ref(false)
+const itemRows = ref<ItemRow[]>([])
+let itemRowSeed = 0
+
 const fieldError = reactive({
-  productId: '',
+  items: '',
   customerId: '',
   customerAddressId: '',
-  quantity: '',
   address: '',
 })
 
 const form = reactive<{
-  productId?: number
   customerId?: number
   customerAddressId?: number
-  quantity: number
   address: string
 }>({
-  productId: undefined,
   customerId: undefined,
   customerAddressId: undefined,
-  quantity: 1,
   address: '',
 })
 
 const isEdit = computed(() => props.mode === 'edit')
-const selectedProduct = computed(() => products.value.find((item) => item.id === form.productId))
 const selectedAddress = computed(() => addresses.value.find((item) => item.id === form.customerAddressId))
-const unitPrice = computed(() => Number(isEdit.value ? props.order?.unitPrice || 0 : selectedProduct.value?.price || 0))
-const totalAmount = computed(() => unitPrice.value * Number(form.quantity || 0))
+
+const productOptions = computed(() => {
+  const productMap = new Map<number, Product>()
+  products.value.forEach((product) => productMap.set(product.id, product))
+
+  if (props.order) {
+    getOrderItemSnapshots(props.order).forEach((item) => {
+      if (!productMap.has(item.productId)) {
+        productMap.set(item.productId, {
+          id: item.productId,
+          name: item.productNameSnapshot || item.productName,
+          productNo: item.productNoSnapshot,
+          spec: item.productSpecSnapshot,
+          unit: item.productUnitSnapshot,
+          price: Number(item.unitPrice || 0),
+          stock: 0,
+        })
+      }
+    })
+  }
+
+  return Array.from(productMap.values())
+})
+
+const totalQuantity = computed(() => itemRows.value.reduce((sum, row) => sum + Number(row.quantity || 0), 0))
+const totalAmount = computed(() => itemRows.value.reduce((sum, row) => sum + getRowAmount(row), 0))
+
+function getOrderItemSnapshots(order: OrderRecord): OrderItemRecord[] {
+  if (order.items?.length) {
+    return order.items
+  }
+
+  return [{
+    productId: order.productId,
+    productName: order.productName,
+    productNoSnapshot: order.productNoSnapshot,
+    productNameSnapshot: order.productNameSnapshot,
+    productSpecSnapshot: order.productSpecSnapshot,
+    productUnitSnapshot: order.productUnitSnapshot,
+    unitPrice: order.unitPrice,
+    quantity: order.quantity,
+    discount: 1,
+    lineAmount: order.totalAmount,
+    shippedQuantity: 0,
+    returnedQuantity: 0,
+  }]
+}
+
+function createItemRow(productId?: number, quantity = 1): ItemRow {
+  itemRowSeed += 1
+  return {
+    key: itemRowSeed,
+    productId,
+    quantity,
+    productError: '',
+    quantityError: '',
+  }
+}
+
+function getProduct(productId?: number) {
+  if (!productId) {
+    return undefined
+  }
+  return productOptions.value.find((item) => item.id === productId)
+}
+
+function getRowAmount(row: ItemRow) {
+  const product = getProduct(row.productId)
+  return Number(product?.price || 0) * Number(row.quantity || 0)
+}
+
+function addItemRow() {
+  itemRows.value.push(createItemRow())
+}
+
+function removeItemRow(key: number) {
+  if (itemRows.value.length <= 1) {
+    itemRows.value = [createItemRow()]
+    return
+  }
+  itemRows.value = itemRows.value.filter((row) => row.key !== key)
+}
 
 async function ensureProducts() {
   if (products.value.length || productsLoading.value) {
@@ -113,38 +199,48 @@ async function loadAddresses(customerId?: number) {
 }
 
 function clearErrors() {
-  fieldError.productId = ''
+  fieldError.items = ''
   fieldError.customerId = ''
   fieldError.customerAddressId = ''
-  fieldError.quantity = ''
   fieldError.address = ''
+  itemRows.value.forEach((row) => {
+    row.productError = ''
+    row.quantityError = ''
+  })
 }
 
 function resetForm() {
   clearErrors()
 
   if (isEdit.value && props.order) {
-    form.productId = props.order.productId
     form.customerId = props.order.customerId
     form.customerAddressId = props.order.customerAddressId
-    form.quantity = props.order.quantity
     form.address = props.order.address || ''
+    itemRows.value = getOrderItemSnapshots(props.order).map((item) => createItemRow(item.productId, item.quantity))
     return
   }
 
-  form.productId = undefined
   form.customerId = undefined
   form.customerAddressId = undefined
-  form.quantity = 1
   form.address = ''
+  itemRows.value = [createItemRow()]
 }
 
 function validateForm() {
   clearErrors()
 
-  if (!isEdit.value && !form.productId) {
-    fieldError.productId = '请选择产品'
+  if (!itemRows.value.length) {
+    fieldError.items = '请至少添加一条商品明细'
   }
+
+  itemRows.value.forEach((row) => {
+    if (!row.productId) {
+      row.productError = '请选择产品'
+    }
+    if (!Number.isInteger(Number(row.quantity)) || Number(row.quantity) < 1) {
+      row.quantityError = '数量必须为大于 0 的整数'
+    }
+  })
 
   if (!isEdit.value && !form.customerId) {
     fieldError.customerId = '请选择客户'
@@ -154,15 +250,24 @@ function validateForm() {
     fieldError.customerAddressId = '请选择客户地址'
   }
 
-  if (!Number.isInteger(Number(form.quantity)) || Number(form.quantity) < 1) {
-    fieldError.quantity = '数量必须为大于 0 的整数'
-  }
-
   if (form.address.length > 255) {
     fieldError.address = '收货地址/备注最多 255 个字符'
   }
 
-  return !fieldError.productId && !fieldError.quantity && !fieldError.address
+  const rowValid = itemRows.value.every((row) => !row.productError && !row.quantityError)
+  return rowValid && !fieldError.items && !fieldError.customerId && !fieldError.customerAddressId && !fieldError.address
+}
+
+function buildItemPayload() {
+  const itemMap = new Map<number, number>()
+  itemRows.value.forEach((row) => {
+    if (!row.productId) {
+      return
+    }
+    itemMap.set(row.productId, (itemMap.get(row.productId) || 0) + Number(row.quantity))
+  })
+
+  return Array.from(itemMap.entries()).map(([productId, quantity]) => ({ productId, quantity }))
 }
 
 async function submitOrder() {
@@ -173,22 +278,18 @@ async function submitOrder() {
   submitting.value = true
 
   try {
+    const payload = {
+      items: buildItemPayload(),
+      customerId: form.customerId,
+      customerAddressId: form.customerAddressId,
+      address: form.address.trim(),
+    }
+
     if (isEdit.value && props.order) {
-      await updateOrderApi(props.order.id, {
-        quantity: Number(form.quantity),
-        customerId: form.customerId,
-        customerAddressId: form.customerAddressId,
-        address: form.address.trim(),
-      })
+      await updateOrderApi(props.order.id, payload)
       MessagePlugin.success('订单修改成功')
     } else {
-      await createOrderApi({
-        productId: Number(form.productId),
-        customerId: form.customerId,
-        customerAddressId: form.customerAddressId,
-        quantity: Number(form.quantity),
-        address: form.address.trim(),
-      })
+      await createOrderApi(payload)
       MessagePlugin.success('订单创建成功')
     }
 
@@ -196,7 +297,7 @@ async function submitOrder() {
     dialogVisible.value = false
   } catch (error) {
     if (error instanceof ApiBusinessError && error.code === 400) {
-      fieldError.quantity = error.message
+      fieldError.items = error.message
     } else if (error instanceof ApiBusinessError && [403, 404, 409].includes(error.code)) {
       MessagePlugin.warning(error.message)
     } else {
@@ -241,42 +342,83 @@ watch(
     v-model:visible="dialogVisible"
     attach="body"
     :header="isEdit ? '编辑订单' : '新增订单'"
-    width="520px"
+    width="min(760px, calc(100vw - 32px))"
     :footer="false"
     destroy-on-close
   >
     <form class="order-form" @submit.prevent="submitOrder">
       <div class="form-field">
-        <label class="field-label" for="order-product">产品</label>
-        <div v-if="isEdit && props.order" class="readonly-product">
-          <strong>{{ props.order.productNameSnapshot || props.order.productName }}</strong>
-          <span>
-            {{ [props.order.productNoSnapshot, props.order.productSpecSnapshot, props.order.productUnitSnapshot].filter(Boolean).join(' / ') || '商品快照未补充' }}
-          </span>
-          <span>单价快照：{{ formatMoney(props.order.unitPrice) }}</span>
+        <div class="field-heading">
+          <span class="field-label">商品明细</span>
+          <t-button variant="text" size="small" @click="addItemRow">
+            <template #icon>
+              <AddIcon />
+            </template>
+            添加
+          </t-button>
         </div>
-        <t-select
-          v-else
-          id="order-product"
-          v-model="form.productId"
-          :loading="productsLoading"
-          placeholder="请选择产品"
-          :popup-props="{ overlayClassName: 'oms-product-select-popup' }"
-          clearable
-          filterable
-        >
-          <t-option v-for="product in products" :key="product.id" :value="product.id" :label="product.name">
-            <div class="product-option">
-              <span>{{ product.name }}</span>
-              <small>{{ [product.productNo, product.spec, product.unit].filter(Boolean).join(' / ') || '未配置规格' }}</small>
-              <small>
-                {{ formatMoney(product.price) }} / 库存 {{ product.stock }}
-                {{ product.discountAllowed === false ? ' / 禁止优惠' : '' }}
-              </small>
+
+        <div class="item-rows" :aria-busy="productsLoading">
+          <div v-for="row in itemRows" :key="row.key" class="item-row">
+            <label class="item-field" :for="`order-product-${row.key}`">
+              <span>产品</span>
+              <t-select
+                :id="`order-product-${row.key}`"
+                v-model="row.productId"
+                :loading="productsLoading"
+                placeholder="请选择产品"
+                :popup-props="{ overlayClassName: 'oms-product-select-popup' }"
+                clearable
+                filterable
+              >
+                <t-option v-for="product in productOptions" :key="product.id" :value="product.id" :label="product.name">
+                  <div class="product-option">
+                    <span>{{ product.name }}</span>
+                    <small>{{ [product.productNo, product.spec, product.unit].filter(Boolean).join(' / ') || '未配置规格' }}</small>
+                    <small>
+                      {{ formatMoney(product.price) }} / 库存 {{ product.stock }}
+                      {{ product.discountAllowed === false ? ' / 禁止优惠' : '' }}
+                    </small>
+                  </div>
+                </t-option>
+              </t-select>
+              <small v-if="row.productError" class="field-error">{{ row.productError }}</small>
+            </label>
+
+            <label class="item-field" :for="`order-quantity-${row.key}`">
+              <span>数量</span>
+              <t-input-number
+                :id="`order-quantity-${row.key}`"
+                v-model="row.quantity"
+                :min="1"
+                :decimal-places="0"
+                theme="row"
+                align="center"
+              />
+              <small v-if="row.quantityError" class="field-error">{{ row.quantityError }}</small>
+            </label>
+
+            <div class="item-amount">
+              <span>小计</span>
+              <strong class="money-text">{{ formatMoney(getRowAmount(row)) }}</strong>
             </div>
-          </t-option>
-        </t-select>
-        <p v-if="fieldError.productId" class="field-error">{{ fieldError.productId }}</p>
+
+            <t-button
+              class="item-remove"
+              shape="square"
+              variant="outline"
+              theme="danger"
+              :disabled="itemRows.length <= 1"
+              :aria-label="`删除第 ${itemRows.findIndex((item) => item.key === row.key) + 1} 条明细`"
+              @click="removeItemRow(row.key)"
+            >
+              <template #icon>
+                <DeleteIcon />
+              </template>
+            </t-button>
+          </div>
+        </div>
+        <p v-if="fieldError.items" class="field-error">{{ fieldError.items }}</p>
       </div>
 
       <div class="form-field">
@@ -320,23 +462,10 @@ watch(
       </div>
 
       <div class="form-field">
-        <label class="field-label" for="order-quantity">数量</label>
-        <t-input-number
-          id="order-quantity"
-          v-model="form.quantity"
-          :min="1"
-          :decimal-places="0"
-          theme="row"
-          align="center"
-        />
-        <p v-if="fieldError.quantity" class="field-error">{{ fieldError.quantity }}</p>
-      </div>
-
-      <div class="form-field">
         <span class="field-label">金额</span>
         <div class="amount-preview">
           <span class="money-text">{{ formatMoney(totalAmount) }}</span>
-          <small>按当前单价和数量自动计算</small>
+          <small>共 {{ totalQuantity }} 件</small>
         </div>
       </div>
 
@@ -377,6 +506,13 @@ watch(
   gap: 8px;
 }
 
+.field-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .field-label {
   color: var(--oms-text-secondary);
   font-size: 14px;
@@ -387,6 +523,51 @@ watch(
   margin: 0;
   color: var(--oms-danger);
   font-size: 13px;
+}
+
+.item-rows {
+  display: grid;
+  gap: 10px;
+}
+
+.item-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 132px 120px 36px;
+  gap: 10px;
+  align-items: start;
+  padding: 12px;
+  background: var(--oms-bg-raised);
+  border: 1px solid var(--oms-border-soft);
+  border-radius: var(--oms-radius-md);
+}
+
+.item-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.item-field span,
+.item-amount span {
+  color: var(--oms-text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.item-amount {
+  display: grid;
+  gap: 8px;
+  min-height: 62px;
+}
+
+.item-amount strong {
+  align-self: center;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.item-remove {
+  margin-top: 24px;
 }
 
 .readonly-product,
@@ -416,5 +597,24 @@ watch(
   justify-content: flex-end;
   gap: 12px;
   padding-top: 6px;
+}
+
+@media (max-width: 720px) {
+  .item-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .item-amount {
+    min-height: auto;
+  }
+
+  .item-remove {
+    justify-self: start;
+    margin-top: 0;
+  }
+
+  .dialog-actions {
+    flex-direction: column-reverse;
+  }
 }
 </style>
