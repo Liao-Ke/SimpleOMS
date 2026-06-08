@@ -75,6 +75,91 @@ export interface UpdateProductStatusRequest {
   status: ProductStatus
 }
 
+export type InventoryFlowType =
+  | 'INBOUND'
+  | 'ADJUSTMENT'
+  | 'ORDER_OCCUPY'
+  | 'ORDER_OCCUPY_ADJUST'
+  | 'ORDER_RELEASE'
+  | 'OUTBOUND'
+  | 'RETURN_INBOUND'
+
+export interface InventoryRecord {
+  id: number
+  productId: number
+  productNo?: string
+  productName: string
+  category?: string
+  spec?: string
+  unit?: string
+  warningStock?: number | null
+  productStatus: ProductStatus
+  productStatusText: string
+  actualStock: number
+  occupiedStock: number
+  availableStock: number
+  warning: boolean
+  createTime: string
+  updateTime?: string
+}
+
+export interface InventoryFlowRecord {
+  id: number
+  flowNo: string
+  flowType: InventoryFlowType
+  flowTypeText: string
+  productId: number
+  productNoSnapshot?: string
+  productNameSnapshot?: string
+  orderId?: number
+  orderNoSnapshot?: string
+  customerId?: number
+  customerNameSnapshot?: string
+  operatorUserId?: number
+  operatorUsernameSnapshot?: string
+  beforeActualStock: number
+  changeActualStock: number
+  afterActualStock: number
+  beforeOccupiedStock: number
+  changeOccupiedStock: number
+  afterOccupiedStock: number
+  beforeAvailableStock: number
+  changeAvailableStock: number
+  afterAvailableStock: number
+  remark?: string
+  createTime: string
+}
+
+export interface InventoryQueryParams {
+  page?: number
+  size?: number
+  productId?: number
+  keyword?: string
+  warningOnly?: boolean
+}
+
+export interface InventoryFlowQueryParams {
+  page?: number
+  size?: number
+  productId?: number
+  flowType?: InventoryFlowType
+  orderNo?: string
+  startTime?: string
+  endTime?: string
+}
+
+export interface InventoryInboundPayload {
+  productId: number
+  quantity: number
+  remark?: string
+}
+
+export interface InventoryAdjustmentPayload {
+  productId: number
+  actualStock: number
+  remark?: string
+}
+
 export interface UserVO {
   id: number
   username: string

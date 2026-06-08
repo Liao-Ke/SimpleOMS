@@ -8,6 +8,7 @@ import com.example.order.entity.Product;
 import com.example.order.repository.OrderRepository;
 import com.example.order.repository.ProductRepository;
 import com.example.order.service.AdminProductService;
+import com.example.order.service.InventoryService;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -33,6 +34,7 @@ public class AdminProductServiceImpl implements AdminProductService {
 
     private final ProductRepository productRepository;
     private final OrderRepository orderRepository;
+    private final InventoryService inventoryService;
 
     private ProductStatusEnum getStatus(Product product) {
         return product.getStatus() != null ? product.getStatus() : ProductStatusEnum.ON_SALE;
@@ -177,6 +179,7 @@ public class AdminProductServiceImpl implements AdminProductService {
         product.setStatus(dto.getStatus() != null ? dto.getStatus() : ProductStatusEnum.ON_SALE);
 
         productRepository.save(product);
+        inventoryService.createInventoryForProduct(product);
         return Result.ok("产品创建成功", toVO(product));
     }
 
@@ -220,7 +223,7 @@ public class AdminProductServiceImpl implements AdminProductService {
             product.setDescription(trimToNull(dto.getDescription()));
         }
         if (dto.getStock() != null) {
-            product.setStock(dto.getStock());
+            inventoryService.syncProductAvailableStock(product, dto.getStock(), "管理员编辑商品可用库存");
         }
         if (dto.getWarningStock() != null) {
             product.setWarningStock(dto.getWarningStock());
@@ -249,6 +252,7 @@ public class AdminProductServiceImpl implements AdminProductService {
             throw new BusinessException(409, "该产品已被订单引用，无法删除");
         }
 
+        inventoryService.deleteInventoryForProduct(id);
         productRepository.delete(product);
         return Result.ok("产品删除成功", null);
     }

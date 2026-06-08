@@ -2,8 +2,10 @@ package com.example.order.config;
 
 import com.example.order.common.ProductStatusEnum;
 import com.example.order.common.UserRoleEnum;
+import com.example.order.entity.Inventory;
 import com.example.order.entity.Product;
 import com.example.order.entity.User;
+import com.example.order.repository.InventoryRepository;
 import com.example.order.repository.ProductRepository;
 import com.example.order.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +24,7 @@ public class DataInitializer implements CommandLineRunner {
 
     private final UserRepository userRepository;
     private final ProductRepository productRepository;
+    private final InventoryRepository inventoryRepository;
 
     @Override
     @Transactional
@@ -97,5 +100,17 @@ public class DataInitializer implements CommandLineRunner {
 
             productRepository.saveAll(List.of(p1, p2, p3));
         }
+
+        productRepository.findAll().forEach(product -> {
+            if (inventoryRepository.existsByProduct_Id(product.getId())) {
+                return;
+            }
+            Inventory inventory = new Inventory();
+            inventory.setProduct(product);
+            inventory.setActualStock(product.getStock());
+            inventory.setOccupiedStock(0);
+            inventory.setAvailableStock(product.getStock());
+            inventoryRepository.save(inventory);
+        });
     }
 }

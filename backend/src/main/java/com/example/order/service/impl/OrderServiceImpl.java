@@ -2,6 +2,7 @@ package com.example.order.service.impl;
 
 import cn.dev33.satoken.stp.StpUtil;
 import com.example.order.common.BusinessException;
+import com.example.order.common.InventoryFlowTypeEnum;
 import com.example.order.common.OrderStatusEnum;
 import com.example.order.common.ProductStatusEnum;
 import com.example.order.common.Result;
@@ -16,6 +17,7 @@ import com.example.order.repository.CustomerRepository;
 import com.example.order.repository.OrderRepository;
 import com.example.order.repository.ProductRepository;
 import com.example.order.repository.UserRepository;
+import com.example.order.service.InventoryService;
 import com.example.order.service.OrderService;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -44,6 +46,7 @@ public class OrderServiceImpl implements OrderService {
     private final UserRepository userRepository;
     private final CustomerRepository customerRepository;
     private final CustomerAddressRepository customerAddressRepository;
+    private final InventoryService inventoryService;
 
     private record OrderAddressSnapshot(Customer customer, CustomerAddress address, String addressText) {
     }
@@ -112,17 +115,6 @@ public class OrderServiceImpl implements OrderService {
 
     private ProductStatusEnum getProductStatus(Product product) {
         return product.getStatus() != null ? product.getStatus() : ProductStatusEnum.ON_SALE;
-    }
-
-    private void deductStock(Product product, int quantity) {
-        if (product.getStock() < quantity) {
-            throw new BusinessException(409, "产品库存不足");
-        }
-        product.setStock(product.getStock() - quantity);
-    }
-
-    private void restoreStock(Product product, int quantity) {
-        product.setStock(product.getStock() + quantity);
     }
 
     private String trimToNull(String value) {
@@ -277,7 +269,7 @@ public class OrderServiceImpl implements OrderService {
         if (getProductStatus(product) != ProductStatusEnum.ON_SALE) {
             throw new BusinessException(409, "商品当前不可下单");
         }
-        deductStock(product, request.getQuantity());
+        InventoryService.StockChange stockChange = inventoryService.occupyStock(product, request.getQuantity());
         OrderAddressSnapshot addressSnapshot = resolveAddressSnapshot(request.getCustomerId(), request.getCustomerAddressId());
 
         User user = userRepository.findById(currentUserId).orElseThrow();
@@ -297,6 +289,7 @@ public class OrderServiceImpl implements OrderService {
         order.setStatus(OrderStatusEnum.PENDING);
 
         orderRepository.save(order);
+        inventoryService.recordOrderFlow(stockChange, InventoryFlowTypeEnum.ORDER_OCCUPY, order, user, "订单创建占用库存");
 
         return Result.ok("订单创建成功", Map.of("id", order.getId(), "orderNo", order.getOrderNo()));
     }
@@ -317,13 +310,12 @@ public class OrderServiceImpl implements OrderService {
             throw new BusinessException(409, "仅待处理状态的订单可修改");
         }
 
+        User operator = userRepository.findById(currentUserId).orElseThrow();
         Product product = getProductForUpdate(order.getProduct().getId());
         int quantityDelta = request.getQuantity() - order.getQuantity();
-        if (quantityDelta > 0) {
-            deductStock(product, quantityDelta);
-        } else if (quantityDelta < 0) {
-            restoreStock(product, -quantityDelta);
-        }
+        InventoryService.StockChange stockChange = quantityDelta == 0
+                ? null
+                : inventoryService.adjustOccupiedStock(product, quantityDelta);
 
         order.setQuantity(request.getQuantity());
         order.setAddress(limit(trimToNull(request.getAddress()), 255));
@@ -334,6 +326,9 @@ public class OrderServiceImpl implements OrderService {
         order.setTotalAmount(totalAmount);
 
         orderRepository.save(order);
+        if (stockChange != null) {
+            inventoryService.recordOrderFlow(stockChange, InventoryFlowTypeEnum.ORDER_OCCUPY_ADJUST, order, operator, "订单修改调整占用库存");
+        }
 
         return Result.ok("订单修改成功", null);
     }
@@ -355,9 +350,11 @@ public class OrderServiceImpl implements OrderService {
             throw new BusinessException(409, "已完成订单不可删除");
         }
 
+        User operator = userRepository.findById(currentUserId).orElseThrow();
         if (order.getStatus() == OrderStatusEnum.PENDING) {
             Product product = getProductForUpdate(order.getProduct().getId());
-            restoreStock(product, order.getQuantity());
+            InventoryService.StockChange stockChange = inventoryService.releaseStock(product, order.getQuantity());
+            inventoryService.recordOrderFlow(stockChange, InventoryFlowTypeEnum.ORDER_RELEASE, order, operator, "删除待处理订单释放库存");
         }
 
         orderRepository.delete(order);
@@ -387,10 +384,16 @@ public class OrderServiceImpl implements OrderService {
             throw new BusinessException(400, "无效的状态值，仅支持1(已完成)和2(已取消)");
         }
 
+        User operator = userRepository.findById(currentUserId).orElseThrow();
         OrderStatusEnum newStatus = OrderStatusEnum.getByCode(targetStatus);
         if (newStatus == OrderStatusEnum.CANCELLED) {
             Product product = getProductForUpdate(order.getProduct().getId());
-            restoreStock(product, order.getQuantity());
+            InventoryService.StockChange stockChange = inventoryService.releaseStock(product, order.getQuantity());
+            inventoryService.recordOrderFlow(stockChange, InventoryFlowTypeEnum.ORDER_RELEASE, order, operator, "取消待处理订单释放库存");
+        } else if (newStatus == OrderStatusEnum.DONE) {
+            Product product = getProductForUpdate(order.getProduct().getId());
+            InventoryService.StockChange stockChange = inventoryService.outboundStock(product, order.getQuantity());
+            inventoryService.recordOrderFlow(stockChange, InventoryFlowTypeEnum.OUTBOUND, order, operator, "完成订单扣减实际库存并释放占用");
         }
         order.setStatus(newStatus);
 

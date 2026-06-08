@@ -9,6 +9,7 @@ import CustomerListView from '@/views/CustomerListView.vue'
 import ProductListView from '@/views/admin/ProductListView.vue'
 import UserListView from '@/views/admin/UserListView.vue'
 import AdminOrderListView from '@/views/admin/AdminOrderListView.vue'
+import InventoryListView from '@/views/admin/InventoryListView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -45,6 +46,12 @@ const router = createRouter({
           name: 'admin-products',
           component: ProductListView,
           meta: { requiresAdmin: true, title: '产品管理' },
+        },
+        {
+          path: 'admin/inventory',
+          name: 'admin-inventory',
+          component: InventoryListView,
+          meta: { requiresAdmin: true, title: '库存管理' },
         },
         {
           path: 'admin/users',

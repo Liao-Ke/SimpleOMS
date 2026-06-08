@@ -8,10 +8,11 @@
 | V2.0 | 2026-06-08 | - | 整合客户中心目标接口规划 |
 | V2.1 | 2026-06-08 | - | 实现客户、地址、负责人转移与订单地址快照接口 |
 | V2.2 | 2026-06-08 | - | 实现商品扩展字段、状态管理、成本脱敏和订单商品快照 |
+| V2.3 | 2026-06-08 | - | 实现库存三口径、入库、调整和库存流水接口 |
 
 ---
 
-> **范围说明**：第 1-4 节描述当前已实现 API；第 5 节为 V2.0 目标接口规划。当前已实现客户与地址基础接口、负责人转移、订单客户地址快照、商品扩展字段、商品状态管理、成本脱敏和单商品订单商品快照；库存三口径、审批、支付、出库、退货、报表等接口仍为后续规划。
+> **范围说明**：第 1-4 节描述当前已实现 API；第 5 节为 V2.0 目标接口规划。当前已实现客户与地址基础接口、负责人转移、订单客户地址快照、商品扩展字段、商品状态管理、成本脱敏、单商品订单商品快照、库存三口径、入库、库存调整和库存流水；审批、支付、独立出库、退货、报表等接口仍为后续规划。
 
 ## 1. 通用规范
 
@@ -398,6 +399,105 @@
 - 变更为已完成保持库存扣减结果。
 - 管理员可处理任意用户待处理订单。
 
+### 2.6 库存模块
+
+当前库存接口仅 `ADMIN` 可访问。当前轻量订单流程中，待处理订单创建即占用库存；完成订单扣减实际库存并释放占用库存。`product.stock` 与 `availableStock` 保持同步。
+
+| 方法 | 路径 | 认证 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/inventory` | `ADMIN` | 库存三口径分页查询 |
+| POST | `/inventory/inbound` | `ADMIN` | 商品入库 |
+| POST | `/inventory/adjustments` | `ADMIN` | 库存调整 |
+| GET | `/inventory/flows` | `ADMIN` | 库存流水分页查询 |
+
+#### 库存查询参数
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| page | int | 否 | 页码，从 1 开始，默认 1 |
+| size | int | 否 | 每页条数，默认 10 |
+| productId | long | 否 | 商品 ID 精确筛选 |
+| keyword | string | 否 | 商品编号、名称、分类或规格模糊匹配 |
+| warningOnly | boolean | 否 | 是否仅查看可用库存低于或等于预警库存的商品 |
+
+#### 库存字段
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | long | 库存 ID |
+| productId | long | 商品 ID |
+| productNo | string | 商品编号 |
+| productName | string | 商品名称 |
+| category / spec / unit | string | 分类、规格、单位 |
+| warningStock | int | 商品预警库存 |
+| productStatus / productStatusText | string | 商品状态 |
+| actualStock | int | 实际库存 |
+| occupiedStock | int | 占用库存 |
+| availableStock | int | 可用库存 |
+| warning | boolean | 是否触发库存预警 |
+| createTime / updateTime | string | 创建与更新时间 |
+
+#### 入库请求
+
+```json
+{
+  "productId": 1,
+  "quantity": 10,
+  "remark": "采购入库"
+}
+```
+
+规则：
+
+- `quantity` 必须大于 0。
+- 入库增加实际库存和可用库存，并同步增加 `product.stock`。
+- 入库成功写入 `INBOUND` 库存流水。
+
+#### 库存调整请求
+
+```json
+{
+  "productId": 1,
+  "actualStock": 90,
+  "remark": "盘点调整"
+}
+```
+
+规则：
+
+- `actualStock` 为调整后的实际库存，不能小于 0。
+- 调整后实际库存不能小于当前占用库存，否则返回 `409`。
+- 调整后可用库存 = 调整后实际库存 - 当前占用库存，并同步到 `product.stock`。
+- 调整成功写入 `ADJUSTMENT` 库存流水。
+
+#### 库存流水查询参数
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| page | int | 否 | 页码，从 1 开始，默认 1 |
+| size | int | 否 | 每页条数，默认 10 |
+| productId | long | 否 | 商品 ID |
+| flowType | string | 否 | `INBOUND`、`ADJUSTMENT`、`ORDER_OCCUPY`、`ORDER_OCCUPY_ADJUST`、`ORDER_RELEASE`、`OUTBOUND`、`RETURN_INBOUND` |
+| orderNo | string | 否 | 订单编号模糊匹配 |
+| startTime / endTime | string | 否 | 创建时间范围，格式 `yyyy-MM-dd HH:mm:ss` |
+
+#### 库存流水字段
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | long | 流水 ID |
+| flowNo | string | 流水编号 |
+| flowType / flowTypeText | string | 流水类型与文案 |
+| productId / productNoSnapshot / productNameSnapshot | long/string | 商品追溯信息 |
+| orderId / orderNoSnapshot | long/string | 订单追溯信息，可为空 |
+| customerId / customerNameSnapshot | long/string | 客户追溯信息，可为空 |
+| operatorUserId / operatorUsernameSnapshot | long/string | 操作人追溯信息 |
+| beforeActualStock / changeActualStock / afterActualStock | int | 实际库存变动前、变动量、变动后 |
+| beforeOccupiedStock / changeOccupiedStock / afterOccupiedStock | int | 占用库存变动前、变动量、变动后 |
+| beforeAvailableStock / changeAvailableStock / afterAvailableStock | int | 可用库存变动前、变动量、变动后 |
+| remark | string | 备注 |
+| createTime | string | 创建时间 |
+
 ## 3. 当前分页响应
 
 分页接口返回：
@@ -420,13 +520,13 @@
 | 401 | 未登录、token 过期、token 无效、用户名或密码错误 |
 | 403 | 订单不属于当前用户、非管理员访问管理员接口、用户已禁用 |
 | 404 | 订单不存在、产品不存在或用户不存在 |
-| 409 | 订单状态不允许、产品库存不足、商品不可下单、产品已被订单引用、商品编号重复、用户名重复、自我禁用或自我降权 |
+| 409 | 订单状态不允许、产品库存不足、实际库存不足、实际库存小于占用库存、商品不可下单、产品已被订单引用、商品编号重复、用户名重复、自我禁用或自我降权 |
 
 前端应统一拦截 `401` 并跳转登录页；其他错误根据 `message` 展示。
 
 ## 5. V2.0 目标接口规划
 
-下表为客户中心目标接口规划。客户与地址基础接口已在第 2.5 节实现，其余接口仍未实现。
+下表为客户中心目标接口规划。客户与地址基础接口已在第 2.5 节实现，库存基础接口已在第 2.6 节实现，其余接口仍未实现。
 
 ### 5.1 客户与地址
 
