@@ -7,10 +7,11 @@
 | V1.3 | 2026-06-07 | - | 补充订单库存联动与库存不足错误 |
 | V2.0 | 2026-06-08 | - | 整合客户中心目标接口规划 |
 | V2.1 | 2026-06-08 | - | 实现客户、地址、负责人转移与订单地址快照接口 |
+| V2.2 | 2026-06-08 | - | 实现商品扩展字段、状态管理、成本脱敏和订单商品快照 |
 
 ---
 
-> **范围说明**：第 1-4 节描述当前已实现 API；第 5 节为 V2.0 目标接口规划。当前已实现客户与地址基础接口、负责人转移以及订单客户地址快照；库存三口径、审批、支付、出库、退货、报表等接口仍为后续规划。
+> **范围说明**：第 1-4 节描述当前已实现 API；第 5 节为 V2.0 目标接口规划。当前已实现客户与地址基础接口、负责人转移、订单客户地址快照、商品扩展字段、商品状态管理、成本脱敏和单商品订单商品快照；库存三口径、审批、支付、出库、退货、报表等接口仍为后续规划。
 
 ## 1. 通用规范
 
@@ -97,11 +98,12 @@
 
 | 方法 | 路径 | 认证 | 说明 |
 | --- | --- | --- | --- |
-| GET | `/products` | 登录 | 查询全部产品，供订单下拉选择 |
+| GET | `/products` | 登录 | 查询可售商品，供订单下拉选择 |
 | GET | `/admin/products` | `ADMIN` | 管理员分页查询产品 |
 | GET | `/admin/products/{id}` | `ADMIN` | 管理员查看产品详情 |
 | POST | `/admin/products` | `ADMIN` | 管理员新增产品 |
 | PUT | `/admin/products/{id}` | `ADMIN` | 管理员修改产品 |
+| PATCH | `/admin/products/{id}/status` | `ADMIN` | 管理员上架、下架或停用商品 |
 | DELETE | `/admin/products/{id}` | `ADMIN` | 管理员删除未被订单引用的产品 |
 
 #### 产品字段
@@ -109,12 +111,24 @@
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | id | long | 产品 ID |
+| productNo | string | 商品编号；管理员创建时可留空由后端生成 |
 | name | string | 产品名称 |
+| category | string | 商品分类 |
+| spec | string | 规格型号 |
+| unit | string | 单位 |
 | price | decimal | 单价 |
+| costPrice | decimal | 成本价；仅管理员接口返回，普通 `/products` 返回 `null` |
 | description | string | 描述 |
 | stock | int | 当前可用库存 |
+| warningStock | int | 库存预警值 |
+| discountAllowed | boolean | 是否允许优惠 |
+| defaultDiscount | decimal | 默认折扣，范围 0 到 1 |
+| status | string | `ON_SALE` 上架、`OFF_SALE` 下架、`DISABLED` 停用 |
+| statusText | string | 状态文案 |
 | createTime | string | 创建时间 |
 | updateTime | string | 更新时间 |
+
+普通 `GET /products` 仅返回上架商品，且成本价脱敏为 `null`；管理员接口返回全量字段。
 
 #### 管理员产品查询参数
 
@@ -122,15 +136,25 @@
 | --- | --- | --- | --- |
 | page | int | 否 | 页码，从 1 开始，默认 1 |
 | size | int | 否 | 每页条数，默认 10 |
-| keyword | string | 否 | 产品名称或描述模糊匹配 |
+| keyword | string | 否 | 商品编号、名称、分类、规格或描述模糊匹配 |
+| status | string | 否 | `ON_SALE`、`OFF_SALE`、`DISABLED` |
 
 #### 新增/修改产品请求
 
 ```json
 {
+  "productNo": "KB-001",
   "name": "机械键盘",
+  "category": "办公外设",
+  "spec": "87键 茶轴",
+  "unit": "把",
   "price": 399.00,
+  "costPrice": 260.00,
   "stock": 100,
+  "warningStock": 10,
+  "discountAllowed": true,
+  "defaultDiscount": 1.00,
+  "status": "ON_SALE",
   "description": "办公外设"
 }
 ```
@@ -138,10 +162,24 @@
 规则：
 
 - `name` 必填，最长 100 字符。
+- `productNo` 最长 32 字符；创建时为空则后端自动生成，重复返回 `409`。
+- `category` 最长 50 字符，`spec` 最长 100 字符，`unit` 最长 20 字符。
 - `price` 不小于 0。
+- `costPrice` 不小于 0。
 - `stock` 不小于 0。
+- `warningStock` 不小于 0。
+- `defaultDiscount` 范围为 0 到 1，当前仅作为商品优惠配置保存，尚未参与订单折扣计算。
+- 只有 `ON_SALE` 商品可被普通用户查询和创建订单；下架或停用商品创建订单返回 `409`。
 - `description` 最长 500 字符。
 - 已被订单引用的产品不可删除，返回 `409`。
+
+#### 商品状态变更请求
+
+```json
+{
+  "status": "OFF_SALE"
+}
+```
 
 ### 2.3 用户管理模块
 
@@ -215,6 +253,10 @@
 | username | string | 下单用户名 |
 | productId | long | 产品 ID |
 | productName | string | 产品名称 |
+| productNoSnapshot | string | 下单时商品编号快照 |
+| productNameSnapshot | string | 下单时商品名称快照 |
+| productSpecSnapshot | string | 下单时规格型号快照 |
+| productUnitSnapshot | string | 下单时单位快照 |
 | customerId | long | 客户 ID，旧订单可为空 |
 | customerName | string | 当前客户名称，旧订单可为空 |
 | customerAddressId | long | 客户地址 ID，旧订单可为空 |
@@ -225,6 +267,8 @@
 | customerContactPhoneSnapshot | string | 下单时客户电话快照 |
 | addressSnapshot | string | 下单时客户地址快照 |
 | unitPrice | decimal | 下单单价快照 |
+| costPriceSnapshot | decimal | 下单成本价快照；仅管理员可见，普通用户返回 `null` |
+| profitAmount | decimal | 利润金额；仅管理员可见，普通用户返回 `null` |
 | quantity | int | 数量 |
 | totalAmount | decimal | 总金额 |
 | address | string | 收货地址/备注 |
@@ -251,6 +295,8 @@
 - 数量必须大于 0。
 - 后端按产品单价和数量计算金额。
 - 创建时扣减产品当前可用库存，库存不足返回 `409`。
+- 创建时仅允许选择上架商品；下架或停用商品返回 `409`。
+- 创建时保存商品编号、名称、规格、单位、单价和成本价快照；商品资料后续修改不影响历史订单。
 - 传入 `customerId` 时必须同时传入 `customerAddressId`，后端校验客户归属和地址归属。
 - 使用客户地址创建订单时，后端保存客户名称、联系人、联系电话和地址快照；客户或地址后续修改不影响历史订单。
 - 管理员也不代替其他用户创建订单。
@@ -374,7 +420,7 @@
 | 401 | 未登录、token 过期、token 无效、用户名或密码错误 |
 | 403 | 订单不属于当前用户、非管理员访问管理员接口、用户已禁用 |
 | 404 | 订单不存在、产品不存在或用户不存在 |
-| 409 | 订单状态不允许、产品库存不足、产品已被订单引用、用户名重复、自我禁用或自我降权 |
+| 409 | 订单状态不允许、产品库存不足、商品不可下单、产品已被订单引用、商品编号重复、用户名重复、自我禁用或自我降权 |
 
 前端应统一拦截 `401` 并跳转登录页；其他错误根据 `message` 展示。
 

@@ -1,11 +1,37 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
-import { AddIcon, DeleteIcon, EditIcon, RefreshIcon, SearchIcon, ViewListIcon } from 'tdesign-icons-vue-next'
-import { createProduct, deleteProduct, listAdminProductsApi, updateProduct } from '@/api/products'
-import type { PageResult, Product } from '@/api/types'
+import {
+  AddIcon,
+  DeleteIcon,
+  EditIcon,
+  PlayCircleIcon,
+  PoweroffIcon,
+  RefreshIcon,
+  SearchIcon,
+  StopCircleIcon,
+  ViewListIcon,
+} from 'tdesign-icons-vue-next'
+import { createProduct, deleteProduct, listAdminProductsApi, updateProduct, updateProductStatus } from '@/api/products'
+import type { PageResult, Product, ProductStatus } from '@/api/types'
 import { ApiBusinessError } from '@/api/types'
 import { formatDateTime, formatMoney } from '@/utils/format'
+
+type ProductFormState = {
+  productNo: string
+  name: string
+  category: string
+  spec: string
+  unit: string
+  price: number
+  costPrice?: number
+  stock: number
+  warningStock?: number
+  discountAllowed: boolean
+  defaultDiscount?: number
+  status: ProductStatus
+  description: string
+}
 
 const listState = reactive<PageResult<Product>>({
   records: [],
@@ -21,6 +47,7 @@ const loadError = ref('')
 const lastRefreshAt = ref('')
 
 const searchKeyword = ref('')
+const statusFilter = ref<ProductStatus | ''>('')
 const page = reactive({ current: 1, pageSize: 10 })
 
 const dialogVisible = ref(false)
@@ -30,28 +57,111 @@ const submitting = ref(false)
 const confirmDelete = ref(false)
 const activeProduct = ref<Product | null>(null)
 const deleting = ref(false)
+const statusUpdatingId = ref<number | null>(null)
 
-const form = reactive({
+const form = reactive<ProductFormState>({
+  productNo: '',
   name: '',
+  category: '',
+  spec: '',
+  unit: '',
   price: 0,
+  costPrice: undefined,
   stock: 0,
+  warningStock: undefined,
+  discountAllowed: true,
+  defaultDiscount: 1,
+  status: 'ON_SALE',
   description: '',
 })
 
 const fieldError = reactive({
+  productNo: '',
   name: '',
+  category: '',
+  spec: '',
+  unit: '',
   price: '',
+  costPrice: '',
   stock: '',
+  warningStock: '',
+  defaultDiscount: '',
   description: '',
 })
 
 const dialogTitle = computed(() => (dialogMode.value === 'create' ? '新增产品' : '编辑产品'))
 const productRows = computed(() => (Array.isArray(listState.records) ? listState.records : []))
 
+const statusOptions: { label: string; value: ProductStatus | '' }[] = [
+  { label: '全部状态', value: '' },
+  { label: '上架', value: 'ON_SALE' },
+  { label: '下架', value: 'OFF_SALE' },
+  { label: '停用', value: 'DISABLED' },
+]
+
+const productStatusOptions = statusOptions.filter((item): item is { label: string; value: ProductStatus } => !!item.value)
+
 function updateRefreshTime() {
   const now = new Date()
   const pad = (v: number) => String(v).padStart(2, '0')
   lastRefreshAt.value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
+}
+
+function currentStatus(product: Product): ProductStatus {
+  return product.status || 'ON_SALE'
+}
+
+function getStatusText(product: Product) {
+  if (product.statusText) return product.statusText
+  return productStatusOptions.find((item) => item.value === currentStatus(product))?.label || '上架'
+}
+
+function getStatusTheme(status?: ProductStatus) {
+  if (status === 'OFF_SALE') return 'warning'
+  if (status === 'DISABLED') return 'danger'
+  return 'success'
+}
+
+function isLowStock(product: Product) {
+  return typeof product.warningStock === 'number' && product.stock <= product.warningStock
+}
+
+function optionalText(value: string) {
+  const trimmed = value.trim()
+  return trimmed || undefined
+}
+
+function optionalNumber(value?: number | null) {
+  if (value === undefined || value === null) return undefined
+  const normalized = Number(value)
+  return Number.isFinite(normalized) ? normalized : undefined
+}
+
+function editableText(value: string) {
+  const trimmed = value.trim()
+  return dialogMode.value === 'edit' ? trimmed : trimmed || undefined
+}
+
+function resetFilters() {
+  searchKeyword.value = ''
+  statusFilter.value = ''
+  onSearch()
+}
+
+function resetProductForm() {
+  form.productNo = ''
+  form.name = ''
+  form.category = ''
+  form.spec = ''
+  form.unit = ''
+  form.price = 0
+  form.costPrice = undefined
+  form.stock = 0
+  form.warningStock = undefined
+  form.discountAllowed = true
+  form.defaultDiscount = 1
+  form.status = 'ON_SALE'
+  form.description = ''
 }
 
 async function fetchProducts(options: { keepPage?: boolean } = {}) {
@@ -65,6 +175,7 @@ async function fetchProducts(options: { keepPage?: boolean } = {}) {
       page: page.current,
       size: page.pageSize,
       keyword: searchKeyword.value.trim() || undefined,
+      status: statusFilter.value || undefined,
     })
 
     listState.records = data.records
@@ -87,9 +198,16 @@ async function fetchProducts(options: { keepPage?: boolean } = {}) {
 }
 
 function clearErrors() {
+  fieldError.productNo = ''
   fieldError.name = ''
+  fieldError.category = ''
+  fieldError.spec = ''
+  fieldError.unit = ''
   fieldError.price = ''
+  fieldError.costPrice = ''
   fieldError.stock = ''
+  fieldError.warningStock = ''
+  fieldError.defaultDiscount = ''
   fieldError.description = ''
 }
 
@@ -97,8 +215,28 @@ function validateForm(): boolean {
   clearErrors()
   let valid = true
 
+  if (form.productNo.trim().length > 32) {
+    fieldError.productNo = '商品编号最多 32 个字符'
+    valid = false
+  }
+
   if (!form.name.trim()) {
     fieldError.name = '产品名称不能为空'
+    valid = false
+  }
+
+  if (form.category.trim().length > 50) {
+    fieldError.category = '分类最多 50 个字符'
+    valid = false
+  }
+
+  if (form.spec.trim().length > 100) {
+    fieldError.spec = '规格最多 100 个字符'
+    valid = false
+  }
+
+  if (form.unit.trim().length > 20) {
+    fieldError.unit = '单位最多 20 个字符'
     valid = false
   }
 
@@ -107,8 +245,26 @@ function validateForm(): boolean {
     valid = false
   }
 
+  if (form.costPrice !== undefined && (form.costPrice < 0 || !Number.isFinite(form.costPrice))) {
+    fieldError.costPrice = '成本价必须为大于等于 0 的数字'
+    valid = false
+  }
+
   if (!Number.isInteger(form.stock) || form.stock < 0) {
     fieldError.stock = '库存必须为大于等于 0 的整数'
+    valid = false
+  }
+
+  if (form.warningStock !== undefined && (!Number.isInteger(form.warningStock) || form.warningStock < 0)) {
+    fieldError.warningStock = '预警库存必须为大于等于 0 的整数'
+    valid = false
+  }
+
+  if (
+    form.defaultDiscount !== undefined
+    && (!Number.isFinite(form.defaultDiscount) || form.defaultDiscount < 0 || form.defaultDiscount > 1)
+  ) {
+    fieldError.defaultDiscount = '默认折扣必须在 0 到 1 之间'
     valid = false
   }
 
@@ -124,10 +280,7 @@ function openCreate() {
   dialogMode.value = 'create'
   editingProduct.value = null
   clearErrors()
-  form.name = ''
-  form.price = 0
-  form.stock = 0
-  form.description = ''
+  resetProductForm()
   dialogVisible.value = true
 }
 
@@ -135,9 +288,18 @@ function openEdit(product: Product) {
   dialogMode.value = 'edit'
   editingProduct.value = product
   clearErrors()
+  form.productNo = product.productNo || ''
   form.name = product.name
+  form.category = product.category || ''
+  form.spec = product.spec || ''
+  form.unit = product.unit || ''
   form.price = product.price
+  form.costPrice = product.costPrice ?? undefined
   form.stock = product.stock
+  form.warningStock = product.warningStock ?? undefined
+  form.discountAllowed = product.discountAllowed ?? true
+  form.defaultDiscount = product.defaultDiscount ?? 1
+  form.status = currentStatus(product)
   form.description = product.description || ''
   dialogVisible.value = true
 }
@@ -155,17 +317,35 @@ async function submitForm() {
   try {
     if (dialogMode.value === 'create') {
       await createProduct({
+        productNo: optionalText(form.productNo),
         name: form.name.trim(),
+        category: optionalText(form.category),
+        spec: optionalText(form.spec),
+        unit: optionalText(form.unit),
         price: form.price,
+        costPrice: optionalNumber(form.costPrice),
         stock: form.stock,
+        warningStock: optionalNumber(form.warningStock),
+        discountAllowed: form.discountAllowed,
+        defaultDiscount: optionalNumber(form.defaultDiscount),
+        status: form.status,
         description: form.description.trim() || undefined,
       })
       MessagePlugin.success('产品创建成功')
     } else if (editingProduct.value) {
       await updateProduct(editingProduct.value.id, {
+        productNo: optionalText(form.productNo),
         name: form.name.trim(),
+        category: editableText(form.category),
+        spec: editableText(form.spec),
+        unit: editableText(form.unit),
         price: form.price,
+        costPrice: optionalNumber(form.costPrice),
         stock: form.stock,
+        warningStock: optionalNumber(form.warningStock),
+        discountAllowed: form.discountAllowed,
+        defaultDiscount: optionalNumber(form.defaultDiscount),
+        status: form.status,
         description: form.description.trim() || undefined,
       })
       MessagePlugin.success('产品更新成功')
@@ -182,6 +362,23 @@ async function submitForm() {
     }
   } finally {
     submitting.value = false
+  }
+}
+
+async function runStatusChange(product: Product, status: ProductStatus) {
+  if (currentStatus(product) === status || statusUpdatingId.value) return
+
+  statusUpdatingId.value = product.id
+
+  try {
+    await updateProductStatus(product.id, { status })
+    MessagePlugin.success('商品状态已更新')
+    await fetchProducts({ keepPage: true })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '状态更新失败'
+    MessagePlugin.error(message)
+  } finally {
+    statusUpdatingId.value = null
   }
 }
 
@@ -234,7 +431,7 @@ onMounted(() => {
     <div class="page-toolbar">
       <div>
         <h1>产品管理</h1>
-        <p>维护系统中的产品信息，支持新增、编辑和删除。</p>
+        <p>维护商品编号、分类规格、成本权限、折扣配置和上下架状态。</p>
       </div>
 
       <div class="toolbar-actions">
@@ -252,21 +449,33 @@ onMounted(() => {
     <div class="workspace">
       <form class="filter-bar" @submit.prevent="onSearch">
         <label class="filter-field" for="product-search">
-          <span>产品名称</span>
+          <span>商品关键词</span>
           <t-input
             id="product-search"
             v-model="searchKeyword"
             clearable
-            placeholder="请输入产品名称"
+            placeholder="编号、名称、分类、规格"
             @enter="onSearch"
           >
             <template #prefixIcon><SearchIcon /></template>
           </t-input>
         </label>
 
+        <label class="filter-field" for="product-status-filter">
+          <span>商品状态</span>
+          <t-select id="product-status-filter" v-model="statusFilter" placeholder="全部状态">
+            <t-option
+              v-for="item in statusOptions"
+              :key="item.value || 'ALL'"
+              :value="item.value"
+              :label="item.label"
+            />
+          </t-select>
+        </label>
+
         <div class="filter-actions">
           <t-button theme="primary" type="submit" :loading="loading">搜索</t-button>
-          <t-button variant="outline" @click="searchKeyword = ''; onSearch()">重置</t-button>
+          <t-button variant="outline" @click="resetFilters">重置</t-button>
         </div>
       </form>
 
@@ -305,27 +514,94 @@ onMounted(() => {
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>ID</th>
-                  <th>名称</th>
-                  <th class="align-right">单价</th>
+                  <th>商品</th>
+                  <th>分类规格</th>
+                  <th class="align-right">价格/成本</th>
                   <th class="align-center">库存</th>
-                  <th>描述</th>
+                  <th>折扣配置</th>
+                  <th>状态</th>
                   <th>创建时间</th>
                   <th class="align-right action-head">操作</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="product in productRows" :key="product.id">
-                  <td class="number-text">{{ product.id }}</td>
-                  <td class="cell-title">{{ product.name }}</td>
-                  <td class="number-text align-right">{{ formatMoney(product.price) }}</td>
-                  <td class="number-text align-center">{{ product.stock }}</td>
-                  <td class="cell-desc" :title="product.description">{{ product.description || '-' }}</td>
+                  <td>
+                    <div class="cell-main">
+                      <strong>{{ product.name }}</strong>
+                      <span class="number-text">{{ product.productNo || `#${product.id}` }}</span>
+                      <small v-if="product.description" :title="product.description">{{ product.description }}</small>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="cell-meta">
+                      <span>{{ product.category || '未分类' }}</span>
+                      <small>{{ [product.spec, product.unit].filter(Boolean).join(' / ') || '-' }}</small>
+                    </div>
+                  </td>
+                  <td class="align-right">
+                    <div class="price-stack">
+                      <span class="money-text">{{ formatMoney(product.price) }}</span>
+                      <small v-if="product.costPrice !== null && product.costPrice !== undefined">
+                        成本 {{ formatMoney(product.costPrice) }}
+                      </small>
+                      <small v-else>成本未填</small>
+                    </div>
+                  </td>
+                  <td class="align-center">
+                    <div class="stock-stack" :class="{ 'stock-stack--warning': isLowStock(product) }">
+                      <span class="number-text">{{ product.stock }}</span>
+                      <small>预警 {{ product.warningStock ?? '-' }}</small>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="cell-meta">
+                      <span>{{ product.discountAllowed === false ? '禁止优惠' : '允许优惠' }}</span>
+                      <small>默认 {{ product.defaultDiscount ?? 1 }}</small>
+                    </div>
+                  </td>
+                  <td>
+                    <t-tag size="small" :theme="getStatusTheme(currentStatus(product))" variant="light">
+                      {{ getStatusText(product) }}
+                    </t-tag>
+                  </td>
                   <td class="number-text time-cell">{{ formatDateTime(product.createTime) }}</td>
                   <td class="row-actions">
+                    <t-button
+                      v-if="currentStatus(product) !== 'ON_SALE'"
+                      variant="text"
+                      size="small"
+                      :loading="statusUpdatingId === product.id"
+                      @click="runStatusChange(product, 'ON_SALE')"
+                    >
+                      <template #icon><PlayCircleIcon /></template>
+                      上架
+                    </t-button>
+                    <t-button
+                      v-else
+                      variant="text"
+                      theme="warning"
+                      size="small"
+                      :loading="statusUpdatingId === product.id"
+                      @click="runStatusChange(product, 'OFF_SALE')"
+                    >
+                      <template #icon><StopCircleIcon /></template>
+                      下架
+                    </t-button>
                     <t-button variant="text" size="small" @click="openEdit(product)">
                       <template #icon><EditIcon /></template>
                       编辑
+                    </t-button>
+                    <t-button
+                      v-if="currentStatus(product) !== 'DISABLED'"
+                      variant="text"
+                      theme="danger"
+                      size="small"
+                      :loading="statusUpdatingId === product.id"
+                      @click="runStatusChange(product, 'DISABLED')"
+                    >
+                      <template #icon><PoweroffIcon /></template>
+                      停用
                     </t-button>
                     <t-button variant="text" theme="danger" size="small" @click="openDelete(product)">
                       <template #icon><DeleteIcon /></template>
@@ -340,16 +616,57 @@ onMounted(() => {
           <div class="mobile-list">
             <article v-for="product in productRows" :key="product.id" class="mobile-card">
               <div class="mobile-card__head">
-                <span class="number-text">#{{ product.id }}</span>
-                <strong>{{ product.name }}</strong>
+                <div>
+                  <strong>{{ product.name }}</strong>
+                  <span class="number-text">{{ product.productNo || `#${product.id}` }}</span>
+                </div>
+                <t-tag size="small" :theme="getStatusTheme(currentStatus(product))" variant="light">
+                  {{ getStatusText(product) }}
+                </t-tag>
               </div>
               <div class="mobile-card__meta">
                 <span class="money-text">{{ formatMoney(product.price) }}</span>
+                <span v-if="product.costPrice !== null && product.costPrice !== undefined">
+                  成本 <b class="number-text">{{ formatMoney(product.costPrice) }}</b>
+                </span>
                 <span>库存 <b class="number-text">{{ product.stock }}</b></span>
               </div>
-              <p class="mobile-card__desc">{{ product.description || '-' }}</p>
+              <div class="mobile-card__meta mobile-card__meta--sub">
+                <span>{{ product.category || '未分类' }}</span>
+                <span>{{ [product.spec, product.unit].filter(Boolean).join(' / ') || '-' }}</span>
+              </div>
+              <p class="mobile-card__desc">{{ product.description || '暂无描述' }}</p>
               <div class="mobile-card__actions">
+                <t-button
+                  v-if="currentStatus(product) !== 'ON_SALE'"
+                  variant="text"
+                  size="small"
+                  :loading="statusUpdatingId === product.id"
+                  @click="runStatusChange(product, 'ON_SALE')"
+                >
+                  上架
+                </t-button>
+                <t-button
+                  v-else
+                  variant="text"
+                  theme="warning"
+                  size="small"
+                  :loading="statusUpdatingId === product.id"
+                  @click="runStatusChange(product, 'OFF_SALE')"
+                >
+                  下架
+                </t-button>
                 <t-button variant="text" size="small" @click="openEdit(product)">编辑</t-button>
+                <t-button
+                  v-if="currentStatus(product) !== 'DISABLED'"
+                  variant="text"
+                  theme="danger"
+                  size="small"
+                  :loading="statusUpdatingId === product.id"
+                  @click="runStatusChange(product, 'DISABLED')"
+                >
+                  停用
+                </t-button>
                 <t-button variant="text" theme="danger" size="small" @click="openDelete(product)">删除</t-button>
               </div>
             </article>
@@ -373,15 +690,48 @@ onMounted(() => {
       v-model:visible="dialogVisible"
       attach="body"
       :header="dialogTitle"
-      width="520px"
+      width="720px"
       :footer="false"
       destroy-on-close
     >
       <form class="product-form" @submit.prevent="submitForm">
-        <div class="form-field">
-          <label class="field-label" for="product-name">名称</label>
-          <t-input id="product-name" v-model="form.name" placeholder="请输入产品名称" :maxlength="100" />
-          <p v-if="fieldError.name" class="field-error">{{ fieldError.name }}</p>
+        <div class="form-row">
+          <div class="form-field">
+            <label class="field-label" for="product-no">商品编号</label>
+            <t-input
+              id="product-no"
+              v-model="form.productNo"
+              placeholder="留空自动生成"
+              :maxlength="32"
+            />
+            <p v-if="fieldError.productNo" class="field-error">{{ fieldError.productNo }}</p>
+          </div>
+
+          <div class="form-field">
+            <label class="field-label" for="product-name">商品名称</label>
+            <t-input id="product-name" v-model="form.name" placeholder="请输入商品名称" :maxlength="100" />
+            <p v-if="fieldError.name" class="field-error">{{ fieldError.name }}</p>
+          </div>
+        </div>
+
+        <div class="form-row form-row--three">
+          <div class="form-field">
+            <label class="field-label" for="product-category">分类</label>
+            <t-input id="product-category" v-model="form.category" placeholder="如 办公设备" :maxlength="50" />
+            <p v-if="fieldError.category" class="field-error">{{ fieldError.category }}</p>
+          </div>
+
+          <div class="form-field">
+            <label class="field-label" for="product-spec">规格型号</label>
+            <t-input id="product-spec" v-model="form.spec" placeholder="如 16GB/512GB" :maxlength="100" />
+            <p v-if="fieldError.spec" class="field-error">{{ fieldError.spec }}</p>
+          </div>
+
+          <div class="form-field">
+            <label class="field-label" for="product-unit">单位</label>
+            <t-input id="product-unit" v-model="form.unit" placeholder="如 台、件" :maxlength="20" />
+            <p v-if="fieldError.unit" class="field-error">{{ fieldError.unit }}</p>
+          </div>
         </div>
 
         <div class="form-row">
@@ -392,9 +742,73 @@ onMounted(() => {
           </div>
 
           <div class="form-field">
+            <label class="field-label" for="product-cost-price">成本价</label>
+            <t-input-number
+              id="product-cost-price"
+              v-model="form.costPrice"
+              :min="0"
+              :decimal-places="2"
+              theme="row"
+              placeholder="未填写"
+            />
+            <p v-if="fieldError.costPrice" class="field-error">{{ fieldError.costPrice }}</p>
+          </div>
+        </div>
+
+        <div class="form-row form-row--three">
+          <div class="form-field">
             <label class="field-label" for="product-stock">库存</label>
             <t-input-number id="product-stock" v-model="form.stock" :min="0" :decimal-places="0" theme="row" />
             <p v-if="fieldError.stock" class="field-error">{{ fieldError.stock }}</p>
+          </div>
+
+          <div class="form-field">
+            <label class="field-label" for="product-warning-stock">预警库存</label>
+            <t-input-number
+              id="product-warning-stock"
+              v-model="form.warningStock"
+              :min="0"
+              :decimal-places="0"
+              theme="row"
+              placeholder="未设置"
+            />
+            <p v-if="fieldError.warningStock" class="field-error">{{ fieldError.warningStock }}</p>
+          </div>
+
+          <div class="form-field">
+            <label class="field-label" for="product-status">商品状态</label>
+            <t-select id="product-status" v-model="form.status">
+              <t-option
+                v-for="item in productStatusOptions"
+                :key="item.value"
+                :value="item.value"
+                :label="item.label"
+              />
+            </t-select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-field">
+            <span class="field-label">优惠权限</span>
+            <t-radio-group v-model="form.discountAllowed" variant="default-filled">
+              <t-radio-button :value="true">允许优惠</t-radio-button>
+              <t-radio-button :value="false">禁止优惠</t-radio-button>
+            </t-radio-group>
+          </div>
+
+          <div class="form-field">
+            <label class="field-label" for="product-default-discount">默认折扣</label>
+            <t-input-number
+              id="product-default-discount"
+              v-model="form.defaultDiscount"
+              :min="0"
+              :max="1"
+              :step="0.01"
+              :decimal-places="2"
+              theme="row"
+            />
+            <p v-if="fieldError.defaultDiscount" class="field-error">{{ fieldError.defaultDiscount }}</p>
           </div>
         </div>
 
@@ -431,7 +845,8 @@ onMounted(() => {
         <p>删除后数据不可恢复。若该产品已被订单引用，则无法删除。</p>
         <div v-if="activeProduct" class="confirm-summary">
           <strong>{{ activeProduct.name }}</strong>
-          <span class="money-text">{{ formatMoney(activeProduct.price) }}</span>
+          <span class="number-text">{{ activeProduct.productNo || `#${activeProduct.id}` }}</span>
+          <span>{{ getStatusText(activeProduct) }} / {{ formatMoney(activeProduct.price) }}</span>
         </div>
       </div>
     </t-dialog>
@@ -495,7 +910,7 @@ onMounted(() => {
 
 .filter-bar {
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) auto;
+  grid-template-columns: minmax(240px, 1fr) 180px auto;
   gap: 12px;
   align-items: end;
   padding: 16px;
@@ -578,7 +993,7 @@ onMounted(() => {
 
 .data-table {
   width: 100%;
-  min-width: 1100px;
+  min-width: 1320px;
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -605,37 +1020,42 @@ onMounted(() => {
 
 .data-table th:nth-child(1),
 .data-table td:nth-child(1) {
-  width: 72px;
+  width: 240px;
 }
 
 .data-table th:nth-child(2),
 .data-table td:nth-child(2) {
-  width: 200px;
+  width: 190px;
 }
 
 .data-table th:nth-child(3),
 .data-table td:nth-child(3) {
-  width: 110px;
+  width: 140px;
 }
 
 .data-table th:nth-child(4),
 .data-table td:nth-child(4) {
-  width: 80px;
+  width: 110px;
 }
 
 .data-table th:nth-child(5),
 .data-table td:nth-child(5) {
-  width: auto;
+  width: 120px;
 }
 
 .data-table th:nth-child(6),
 .data-table td:nth-child(6) {
-  width: 170px;
+  width: 96px;
 }
 
 .data-table th:nth-child(7),
 .data-table td:nth-child(7) {
-  width: 160px;
+  width: 170px;
+}
+
+.data-table th:nth-child(8),
+.data-table td:nth-child(8) {
+  width: 220px;
 }
 
 .align-right {
@@ -644,6 +1064,49 @@ onMounted(() => {
 
 .align-center {
   text-align: center !important;
+}
+
+.cell-main,
+.cell-meta,
+.price-stack,
+.stock-stack {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cell-main strong,
+.cell-meta span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell-main span,
+.cell-main small,
+.cell-meta small,
+.price-stack small,
+.stock-stack small {
+  min-width: 0;
+  color: var(--oms-text-muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.price-stack {
+  justify-items: end;
+}
+
+.stock-stack {
+  justify-items: center;
+}
+
+.stock-stack--warning span {
+  color: var(--oms-danger);
+  font-weight: 700;
 }
 
 .cell-title {
@@ -667,7 +1130,7 @@ onMounted(() => {
 .row-actions {
   justify-content: flex-end;
   flex-wrap: nowrap;
-  min-width: 160px;
+  min-width: 220px;
 }
 
 .empty-state {
@@ -732,6 +1195,10 @@ onMounted(() => {
   gap: 16px;
 }
 
+.form-row--three {
+  grid-template-columns: 1fr 1.2fr 0.72fr;
+}
+
 .dialog-actions {
   display: flex;
   justify-content: flex-end;
@@ -781,6 +1248,27 @@ onMounted(() => {
   gap: 10px;
 }
 
+.mobile-card__head > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mobile-card__head strong,
+.mobile-card__head span,
+.mobile-card__meta span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-card__meta--sub {
+  justify-content: flex-start;
+  color: var(--oms-text-muted);
+  font-size: 13px;
+}
+
 .mobile-card__desc {
   margin: 0;
   color: var(--oms-text-muted);
@@ -807,6 +1295,11 @@ onMounted(() => {
   }
 
   .filter-bar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .form-row,
+  .form-row--three {
     grid-template-columns: minmax(0, 1fr);
   }
 

@@ -17,28 +17,62 @@ export interface LoginResponse {
   user: UserInfo
 }
 
+export type ProductStatus = 'ON_SALE' | 'OFF_SALE' | 'DISABLED'
+
 export interface Product {
   id: number
+  productNo?: string
   name: string
+  category?: string
+  spec?: string
+  unit?: string
   price: number
+  costPrice?: number | null
   description?: string
   stock: number
+  warningStock?: number | null
+  discountAllowed?: boolean
+  defaultDiscount?: number | null
+  status?: ProductStatus
+  statusText?: string
   createTime?: string
   updateTime?: string
 }
 
 export interface CreateProductRequest {
+  productNo?: string
   name: string
+  category?: string
+  spec?: string
+  unit?: string
   price: number
+  costPrice?: number
   description?: string
   stock: number
+  warningStock?: number
+  discountAllowed?: boolean
+  defaultDiscount?: number
+  status?: ProductStatus
 }
 
 export interface UpdateProductRequest {
+  productNo?: string
   name?: string
+  category?: string
+  spec?: string
+  unit?: string
   price?: number
+  costPrice?: number
   description?: string
   stock?: number
+  warningStock?: number
+  discountAllowed?: boolean
+  defaultDiscount?: number
+  status?: ProductStatus
+}
+
+export interface UpdateProductStatusRequest {
+  status: ProductStatus
 }
 
 export interface UserVO {
@@ -170,6 +204,10 @@ export interface OrderRecord {
   username: string
   productId: number
   productName: string
+  productNoSnapshot?: string
+  productNameSnapshot?: string
+  productSpecSnapshot?: string
+  productUnitSnapshot?: string
   customerId?: number
   customerName?: string
   customerAddressId?: number
@@ -180,6 +218,8 @@ export interface OrderRecord {
   customerContactPhoneSnapshot?: string
   addressSnapshot?: string
   unitPrice: number
+  costPriceSnapshot?: number | null
+  profitAmount?: number | null
   quantity: number
   totalAmount: number
   address?: string

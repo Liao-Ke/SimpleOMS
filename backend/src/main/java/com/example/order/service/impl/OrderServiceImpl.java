@@ -3,6 +3,7 @@ package com.example.order.service.impl;
 import cn.dev33.satoken.stp.StpUtil;
 import com.example.order.common.BusinessException;
 import com.example.order.common.OrderStatusEnum;
+import com.example.order.common.ProductStatusEnum;
 import com.example.order.common.Result;
 import com.example.order.dto.*;
 import com.example.order.entity.Customer;
@@ -62,6 +63,7 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private OrderVO toVO(Order order) {
+        boolean includeCost = StpUtil.hasRole("ADMIN");
         OrderVO vo = new OrderVO();
         vo.setId(order.getId());
         vo.setOrderNo(order.getOrderNo());
@@ -69,6 +71,14 @@ public class OrderServiceImpl implements OrderService {
         vo.setUsername(order.getUser().getUsername());
         vo.setProductId(order.getProduct().getId());
         vo.setProductName(order.getProduct().getName());
+        vo.setProductNoSnapshot(order.getProductNoSnapshot());
+        vo.setProductNameSnapshot(order.getProductNameSnapshot());
+        vo.setProductSpecSnapshot(order.getProductSpecSnapshot());
+        vo.setProductUnitSnapshot(order.getProductUnitSnapshot());
+        if (includeCost && order.getCostPriceSnapshot() != null) {
+            vo.setCostPriceSnapshot(order.getCostPriceSnapshot());
+            vo.setProfitAmount(order.getTotalAmount().subtract(order.getCostPriceSnapshot().multiply(BigDecimal.valueOf(order.getQuantity()))));
+        }
         if (order.getCustomer() != null) {
             vo.setCustomerId(order.getCustomer().getId());
             vo.setCustomerName(order.getCustomer().getName());
@@ -98,6 +108,10 @@ public class OrderServiceImpl implements OrderService {
     private Product getProductForUpdate(Long productId) {
         return productRepository.findByIdForUpdate(productId)
                 .orElseThrow(() -> new BusinessException(404, "产品不存在"));
+    }
+
+    private ProductStatusEnum getProductStatus(Product product) {
+        return product.getStatus() != null ? product.getStatus() : ProductStatusEnum.ON_SALE;
     }
 
     private void deductStock(Product product, int quantity) {
@@ -167,6 +181,14 @@ public class OrderServiceImpl implements OrderService {
         order.setCustomerContactPhoneSnapshot(limit(customer.getContactPhone(), 30));
         order.setAddressSnapshot(limit(snapshot.addressText(), 500));
         order.setAddress(limit(snapshot.addressText(), 255));
+    }
+
+    private void applyProductSnapshot(Order order, Product product) {
+        order.setProductNoSnapshot(limit(product.getProductNo(), 32));
+        order.setProductNameSnapshot(limit(product.getName(), 100));
+        order.setProductSpecSnapshot(limit(product.getSpec(), 100));
+        order.setProductUnitSnapshot(limit(product.getUnit(), 20));
+        order.setCostPriceSnapshot(product.getCostPrice());
     }
 
     @Override
@@ -252,6 +274,9 @@ public class OrderServiceImpl implements OrderService {
         Long currentUserId = getCurrentUserId();
 
         Product product = getProductForUpdate(request.getProductId());
+        if (getProductStatus(product) != ProductStatusEnum.ON_SALE) {
+            throw new BusinessException(409, "商品当前不可下单");
+        }
         deductStock(product, request.getQuantity());
         OrderAddressSnapshot addressSnapshot = resolveAddressSnapshot(request.getCustomerId(), request.getCustomerAddressId());
 
@@ -263,6 +288,7 @@ public class OrderServiceImpl implements OrderService {
         order.setOrderNo(generateOrderNo());
         order.setUser(user);
         order.setProduct(product);
+        applyProductSnapshot(order, product);
         order.setUnitPrice(product.getPrice());
         order.setQuantity(request.getQuantity());
         order.setTotalAmount(totalAmount);

@@ -14,6 +14,12 @@ public class OrderVO {
     private String username;
     private Long productId;
     private String productName;
+    private String productNoSnapshot;
+    private String productNameSnapshot;
+    private String productSpecSnapshot;
+    private String productUnitSnapshot;
+    private BigDecimal costPriceSnapshot;
+    private BigDecimal profitAmount;
     private Long customerId;
     private String customerName;
     private Long customerAddressId;

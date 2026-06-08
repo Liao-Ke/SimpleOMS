@@ -249,7 +249,10 @@ watch(
       <div class="form-field">
         <label class="field-label" for="order-product">产品</label>
         <div v-if="isEdit && props.order" class="readonly-product">
-          <strong>{{ props.order.productName }}</strong>
+          <strong>{{ props.order.productNameSnapshot || props.order.productName }}</strong>
+          <span>
+            {{ [props.order.productNoSnapshot, props.order.productSpecSnapshot, props.order.productUnitSnapshot].filter(Boolean).join(' / ') || '商品快照未补充' }}
+          </span>
           <span>单价快照：{{ formatMoney(props.order.unitPrice) }}</span>
         </div>
         <t-select
@@ -265,7 +268,11 @@ watch(
           <t-option v-for="product in products" :key="product.id" :value="product.id" :label="product.name">
             <div class="product-option">
               <span>{{ product.name }}</span>
-              <small>{{ formatMoney(product.price) }} / 库存 {{ product.stock }}</small>
+              <small>{{ [product.productNo, product.spec, product.unit].filter(Boolean).join(' / ') || '未配置规格' }}</small>
+              <small>
+                {{ formatMoney(product.price) }} / 库存 {{ product.stock }}
+                {{ product.discountAllowed === false ? ' / 禁止优惠' : '' }}
+              </small>
             </div>
           </t-option>
         </t-select>

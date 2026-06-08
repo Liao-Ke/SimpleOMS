@@ -5,7 +5,7 @@ import com.example.order.dto.*;
 
 public interface AdminProductService {
 
-    Result<PageResult<ProductVO>> listProducts(int page, int size, String keyword);
+    Result<PageResult<ProductVO>> listProducts(int page, int size, String keyword, String status);
 
     Result<ProductVO> getProduct(Long id);
 
@@ -14,4 +14,6 @@ public interface AdminProductService {
     Result<ProductVO> updateProduct(Long id, ProductUpdateRequest dto);
 
     Result<?> deleteProduct(Long id);
+
+    Result<ProductVO> updateStatus(Long id, ProductStatusRequest dto);
 }

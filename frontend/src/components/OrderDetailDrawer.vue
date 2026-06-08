@@ -98,13 +98,25 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder') {
         <section class="detail-section">
           <h3>产品信息</h3>
           <dl>
+            <div v-if="props.order.productNoSnapshot">
+              <dt>商品编号</dt>
+              <dd class="number-text">{{ props.order.productNoSnapshot }}</dd>
+            </div>
             <div>
-              <dt>产品名称</dt>
-              <dd>{{ props.order.productName }}</dd>
+              <dt>商品名称</dt>
+              <dd>{{ props.order.productNameSnapshot || props.order.productName }}</dd>
             </div>
             <div>
               <dt>产品 ID</dt>
               <dd class="number-text">{{ props.order.productId }}</dd>
+            </div>
+            <div v-if="props.order.productSpecSnapshot">
+              <dt>规格型号</dt>
+              <dd>{{ props.order.productSpecSnapshot }}</dd>
+            </div>
+            <div v-if="props.order.productUnitSnapshot">
+              <dt>单位</dt>
+              <dd>{{ props.order.productUnitSnapshot }}</dd>
             </div>
             <div>
               <dt>单价快照</dt>
@@ -120,6 +132,16 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder') {
         <section class="detail-section">
           <h3>金额信息</h3>
           <p class="detail-amount money-text">{{ formatMoney(props.order.totalAmount) }}</p>
+          <dl v-if="props.order.costPriceSnapshot !== null && props.order.costPriceSnapshot !== undefined">
+            <div>
+              <dt>成本快照</dt>
+              <dd class="number-text">{{ formatMoney(props.order.costPriceSnapshot) }}</dd>
+            </div>
+            <div v-if="props.order.profitAmount !== null && props.order.profitAmount !== undefined">
+              <dt>利润</dt>
+              <dd class="number-text">{{ formatMoney(props.order.profitAmount) }}</dd>
+            </div>
+          </dl>
         </section>
 
         <section class="detail-section">

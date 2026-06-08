@@ -2,7 +2,7 @@
 
 ## 目标
 
-SimpleOMS 当前是前后端分离的轻量级订单管理系统，稳定范围包含登录/退出、普通用户订单管理、客户与客户地址管理，以及 `ADMIN` 管理员的产品管理、用户管理和全站订单处理。
+SimpleOMS 当前是前后端分离的轻量级订单管理系统，稳定范围包含登录/退出、普通用户订单管理、客户与客户地址管理、商品扩展管理，以及 `ADMIN` 管理员的产品管理、用户管理和全站订单处理。
 
 2026-06-08 已整合客户中心订单管理系统 PRD。后续架构目标是以订单为核心聚合，连接客户、地址、商品、库存、审批、收退款、出库、交付、退货退款、日志追溯和经营报表，形成可审计的业务闭环。
 
@@ -23,6 +23,7 @@ SimpleOMS 当前是前后端分离的轻量级订单管理系统，稳定范围�
 - 普通用户只能访问自己负责的客户和客户地址。
 - `ADMIN` 可访问 `/api/admin/products`、`/api/admin/users`，并在 `/api/orders` 获得全站订单视角。
 - `ADMIN` 可查看全量客户，并可分配或转移客户负责人。
+- `ADMIN` 可查看和维护商品成本价；普通 `/api/products` 商品列表不返回成本价，订单成本价快照和利润字段仅管理员可见。
 - 被禁用用户不能登录；当前版本不主动踢出已登录 token。
 
 ## 当前领域模型
@@ -50,10 +51,19 @@ erDiagram
 
     PRODUCT {
         bigint id
+        varchar product_no
         varchar name
+        varchar category
+        varchar spec
+        varchar unit
         decimal price
+        decimal cost_price
         varchar description
         int stock
+        int warning_stock
+        boolean discount_allowed
+        decimal default_discount
+        varchar status
         datetime create_time
         datetime update_time
     }
@@ -112,7 +122,12 @@ erDiagram
         varchar customer_contact_name_snapshot
         varchar customer_contact_phone_snapshot
         varchar address_snapshot
+        varchar product_no_snapshot
+        varchar product_name_snapshot
+        varchar product_spec_snapshot
+        varchar product_unit_snapshot
         decimal unit_price
+        decimal cost_price_snapshot
         int quantity
         decimal total_amount
         varchar address
@@ -122,7 +137,7 @@ erDiagram
     }
 ```
 
-当前 `order_info` 仍是单商品订单，`unit_price` 是产品单价快照；当订单选择客户地址时，会保存客户名称、联系人、电话和收货地址快照。`product.stock` 表示当前可用库存。
+当前 `order_info` 仍是单商品订单，`unit_price` 是产品单价快照，并保存商品编号、名称、规格、单位和成本价快照；当订单选择客户地址时，会保存客户名称、联系人、电话和收货地址快照。`product.stock` 表示当前可用库存。
 
 ## 当前业务规则
 
@@ -133,6 +148,9 @@ erDiagram
 - 修改订单内容仍限订单所属用户本人，管理员不代替普通用户修改订单数量或地址。
 - 创建订单按数量扣减产品可用库存；修改待处理订单按新旧数量差额调整库存；取消或删除待处理订单回补库存；完成订单保持库存扣减结果。
 - 订单写操作在事务内通过订单行和产品行悲观写锁串行化，降低并发重复调整与超卖风险。
+- 商品状态支持上架、下架和停用；只有上架商品可出现在普通商品列表并用于创建订单。
+- 管理员可维护商品编号、分类、规格、单位、成本价、库存预警值、优惠开关、默认折扣和状态；商品编号为空时由后端生成。
+- 创建订单时写入商品快照和成本快照；商品后续改名、改价、改成本或改规格不影响历史订单展示和管理员利润计算。
 - 客户由当前负责人归属，普通用户只能维护自己负责的客户；管理员可查看全量客户、创建客户时指定负责人、转移负责人。
 - 客户地址支持多个地址，每次设置默认地址会清除同客户下其他默认标记，保证最多一个默认地址。
 - 使用客户地址创建订单时，后端校验客户归属与地址归属，并将客户和地址信息写入订单快照；客户或地址后续修改不影响历史订单展示。
@@ -144,7 +162,8 @@ erDiagram
 - `frontend/src/api/client.ts` 自动携带 token，收到 401 后清空本地登录态并跳转登录页。
 - 管理员页面位于 `frontend/src/views/admin/`，使用 TDesign 表格、筛选、弹窗、加载、空状态和错误状态。
 - 客户管理页面位于 `frontend/src/views/CustomerListView.vue`，普通用户看到自己负责的客户，管理员可筛选负责人并转移客户。
-- 订单弹窗支持选择客户和客户地址，订单详情抽屉展示客户与地址快照。
+- 产品管理页支持商品关键词与状态筛选，维护商品扩展字段、成本价、优惠配置和上下架状态。
+- 订单弹窗支持选择客户和客户地址；选品下拉展示商品编号、规格、单位和优惠标记但不展示成本价；订单详情抽屉展示客户、地址和商品快照，管理员可看到成本快照与利润。
 
 ## 客户中心目标架构
 
@@ -220,6 +239,8 @@ stateDiagram-v2
 - 当前已具备客户、客户地址和负责人转移记录，但仍无通用操作审计日志。
 - 当前无订单多明细、审批、支付、出库、退货、库存流水和报表。
 - 当前仅有 `ADMIN` / `USER` 两类角色，未区分业务员、财务人员、仓库人员及细粒度权限。
+- 当前成本价和利润权限以 `ADMIN` / `USER` 粗粒度控制，尚未实现可配置字段级权限和敏感字段操作日志。
 - 当前 `product.stock` 是可用库存快照，没有实际库存、占用库存和库存流水。
+- 当前已保存单商品订单的商品快照，但尚未实现多商品订单明细、订单折扣、订单级优惠和优惠分摊。
 - 禁用用户不会立即踢出已有 token。
 - 订单表没有库存占用标记；已有历史订单启用库存三口径前需要人工对账。

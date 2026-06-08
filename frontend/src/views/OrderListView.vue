@@ -87,6 +87,10 @@ const statusOptions = [
 
 const orderRows = computed(() => (Array.isArray(listState.records) ? listState.records : []))
 
+function displayProductName(order: OrderRecord) {
+  return order.productNameSnapshot || order.productName
+}
+
 const confirmConfig = computed(() => {
   const order = activeOrder.value
 
@@ -431,7 +435,7 @@ onMounted(() => {
               <tbody>
                 <tr v-for="order in orderRows" :key="order.id" :class="`row-status--${order.status}`">
                   <td class="number-text order-no" :title="order.orderNo">{{ order.orderNo }}</td>
-                  <td class="product-name" :title="order.productName">{{ order.productName }}</td>
+                  <td class="product-name" :title="displayProductName(order)">{{ displayProductName(order) }}</td>
                   <td class="number-text align-right">{{ formatMoney(order.unitPrice) }}</td>
                   <td class="number-text align-center">{{ order.quantity }}</td>
                   <td class="money-text align-right">{{ formatMoney(order.totalAmount) }}</td>
@@ -473,7 +477,7 @@ onMounted(() => {
                 <span class="number-text">{{ order.orderNo }}</span>
                 <StatusTag :status="order.status" :text="order.statusText" />
               </div>
-              <strong>{{ order.productName }}</strong>
+              <strong>{{ displayProductName(order) }}</strong>
               <div class="mobile-order__meta">
                 <span>数量 <b class="number-text">{{ order.quantity }}</b></span>
                 <span class="money-text">{{ formatMoney(order.totalAmount) }}</span>
@@ -528,7 +532,7 @@ onMounted(() => {
         <p>{{ confirmConfig.body }}</p>
         <div v-if="confirmConfig.summary" class="confirm-summary">
           <span class="number-text">{{ confirmConfig.summary.orderNo }}</span>
-          <strong>{{ confirmConfig.summary.productName }}</strong>
+          <strong>{{ displayProductName(confirmConfig.summary) }}</strong>
           <span class="money-text">{{ formatMoney(confirmConfig.summary.totalAmount) }}</span>
         </div>
       </div>
