@@ -40,6 +40,13 @@ public class OrderVO {
     private BigDecimal orderDiscountAmount;
     private BigDecimal concessionAmount;
     private BigDecimal concessionRate;
+    private Integer approvalStatus;
+    private String approvalStatusText;
+    private String approvalReason;
+    private Long approvalOperatorUserId;
+    private String approvalOperatorUsername;
+    private String approvalRemark;
+    private LocalDateTime approvalTime;
     private String address;
     private Integer status;
     private String statusText;

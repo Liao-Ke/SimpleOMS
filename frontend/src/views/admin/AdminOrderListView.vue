@@ -9,6 +9,7 @@ import {
   ViewListIcon,
 } from 'tdesign-icons-vue-next'
 import {
+  approveOrderApi,
   changeOrderStatusApi,
   deleteOrderApi,
   getAllOrders,
@@ -16,11 +17,12 @@ import {
 } from '@/api/orders'
 import type { OrderRecord, OrderStatus, PageResult } from '@/api/types'
 import { ApiBusinessError } from '@/api/types'
+import ApprovalTag from '@/components/ApprovalTag.vue'
 import OrderDetailDrawer from '@/components/OrderDetailDrawer.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import { formatDateRangeValue, formatDateTime, formatMoney } from '@/utils/format'
 
-type ConfirmAction = 'delete' | 'complete' | 'cancel'
+type ConfirmAction = 'delete' | 'complete' | 'cancel' | 'approve' | 'reject'
 type CompatibleOrderPage = Partial<PageResult<OrderRecord>> & {
   records?: OrderRecord[]
   content?: OrderRecord[]
@@ -106,6 +108,26 @@ const confirmConfig = computed(() => {
       body: '确认将该订单标记为已完成？完成后不可再编辑或删除。',
       button: '标记完成',
       theme: 'success' as const,
+      summary: order,
+    }
+  }
+
+  if (confirmAction.value === 'approve') {
+    return {
+      header: '确认审批通过',
+      body: '确认通过该订单的优惠审批？通过后订单可继续完成。',
+      button: '审批通过',
+      theme: 'success' as const,
+      summary: order,
+    }
+  }
+
+  if (confirmAction.value === 'reject') {
+    return {
+      header: '确认审批拒绝',
+      body: '确认拒绝该订单的优惠审批？拒绝后订单不可完成，需业务员调整优惠后重新触发审批。',
+      button: '审批拒绝',
+      theme: 'danger' as const,
       summary: order,
     }
   }
@@ -271,6 +293,12 @@ async function runConfirmAction() {
     } else if (confirmAction.value === 'complete') {
       await changeOrderStatusApi(order.id, { status: 1 })
       MessagePlugin.success('订单状态已更新为已完成')
+    } else if (confirmAction.value === 'approve') {
+      await approveOrderApi(order.id, { action: 'APPROVE' })
+      MessagePlugin.success('订单审批已通过')
+    } else if (confirmAction.value === 'reject') {
+      await approveOrderApi(order.id, { action: 'REJECT' })
+      MessagePlugin.success('订单审批已拒绝')
     } else {
       await changeOrderStatusApi(order.id, { status: 2 })
       MessagePlugin.success('订单状态已更新为已取消')
@@ -308,6 +336,14 @@ function canDelete(order: OrderRecord) {
 
 function canChangeStatus(order: OrderRecord) {
   return order.status === 0
+}
+
+function canComplete(order: OrderRecord) {
+  return order.status === 0 && order.approvalStatus !== 1 && order.approvalStatus !== 3
+}
+
+function canApprove(order: OrderRecord) {
+  return order.status === 0 && order.approvalStatus === 1
 }
 
 onMounted(() => {
@@ -442,6 +478,7 @@ onMounted(() => {
                   <th class="align-center">数量</th>
                   <th class="align-right">金额</th>
                   <th>状态</th>
+                  <th>审批</th>
                   <th>下单时间</th>
                   <th>更新时间</th>
                   <th class="align-right action-head">操作</th>
@@ -456,15 +493,22 @@ onMounted(() => {
                   <td class="number-text align-center">{{ order.quantity }}</td>
                   <td class="money-text align-right">{{ formatMoney(order.totalAmount) }}</td>
                   <td><StatusTag :status="order.status" :text="order.statusText" /></td>
+                  <td><ApprovalTag :status="order.approvalStatus" :text="order.approvalStatusText" /></td>
                   <td class="number-text time-cell">{{ formatDateTime(order.createTime) }}</td>
                   <td class="number-text time-cell">{{ formatDateTime(order.updateTime) }}</td>
                   <td class="row-actions">
                     <t-button variant="text" size="small" @click="openDetail(order)">详情</t-button>
-                    <t-button v-if="canChangeStatus(order)" theme="success" variant="text" size="small" @click="openConfirm('complete', order)">
+                    <t-button v-if="canComplete(order)" theme="success" variant="text" size="small" @click="openConfirm('complete', order)">
                       <template #icon>
                         <CheckCircleIcon />
                       </template>
                       完成
+                    </t-button>
+                    <t-button v-if="canApprove(order)" theme="success" variant="text" size="small" @click="openConfirm('approve', order)">
+                      审批通过
+                    </t-button>
+                    <t-button v-if="canApprove(order)" theme="danger" variant="text" size="small" @click="openConfirm('reject', order)">
+                      审批拒绝
                     </t-button>
                     <t-button v-if="canChangeStatus(order)" theme="warning" variant="text" size="small" @click="openConfirm('cancel', order)">
                       取消订单
@@ -485,7 +529,10 @@ onMounted(() => {
             <article v-for="order in orderRows" :key="order.id" class="mobile-order" :class="`row-status--${order.status}`">
               <div class="mobile-order__head">
                 <span class="number-text">{{ order.orderNo }}</span>
-                <StatusTag :status="order.status" :text="order.statusText" />
+                <div class="mobile-order__tags">
+                  <StatusTag :status="order.status" :text="order.statusText" />
+                  <ApprovalTag :status="order.approvalStatus" :text="order.approvalStatusText" />
+                </div>
               </div>
               <strong :title="displayProductTitle(order)">{{ displayProductName(order) }}</strong>
               <span class="mobile-order__user">用户：{{ order.username }}</span>
@@ -496,7 +543,9 @@ onMounted(() => {
               <p class="number-text">{{ formatDateTime(order.createTime) }}</p>
               <div class="mobile-order__actions">
                 <t-button variant="text" size="small" @click="openDetail(order)">详情</t-button>
-                <t-button v-if="canChangeStatus(order)" theme="success" variant="text" size="small" @click="openConfirm('complete', order)">完成</t-button>
+                <t-button v-if="canComplete(order)" theme="success" variant="text" size="small" @click="openConfirm('complete', order)">完成</t-button>
+                <t-button v-if="canApprove(order)" theme="success" variant="text" size="small" @click="openConfirm('approve', order)">审批通过</t-button>
+                <t-button v-if="canApprove(order)" theme="danger" variant="text" size="small" @click="openConfirm('reject', order)">审批拒绝</t-button>
                 <t-button v-if="canChangeStatus(order)" theme="warning" variant="text" size="small" @click="openConfirm('cancel', order)">取消</t-button>
                 <t-button v-if="canDelete(order)" theme="danger" variant="text" size="small" @click="openConfirm('delete', order)">删除</t-button>
               </div>
@@ -521,9 +570,12 @@ onMounted(() => {
       v-model:visible="detailVisible"
       :order="detailOrder"
       :loading="detailLoading"
+      show-approval-actions
       @delete="openConfirm('delete', $event)"
       @complete="openConfirm('complete', $event)"
       @cancel-order="openConfirm('cancel', $event)"
+      @approve="openConfirm('approve', $event)"
+      @reject="openConfirm('reject', $event)"
     />
 
     <t-dialog
@@ -591,7 +643,8 @@ onMounted(() => {
 .toolbar-actions,
 .filter-actions,
 .row-actions,
-.mobile-order__actions {
+.mobile-order__actions,
+.mobile-order__tags {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -699,7 +752,7 @@ onMounted(() => {
 
 .orders-table {
   width: 100%;
-  min-width: 1780px;
+  min-width: 1900px;
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -793,15 +846,20 @@ onMounted(() => {
 }
 
 .orders-table th:nth-child(8),
-.orders-table td:nth-child(8),
+.orders-table td:nth-child(8) {
+  width: 108px;
+}
+
 .orders-table th:nth-child(9),
-.orders-table td:nth-child(9) {
+.orders-table td:nth-child(9),
+.orders-table th:nth-child(10),
+.orders-table td:nth-child(10) {
   width: 168px;
 }
 
-.orders-table th:nth-child(10),
-.orders-table td:nth-child(10) {
-  width: 340px;
+.orders-table th:nth-child(11),
+.orders-table td:nth-child(11) {
+  width: 420px;
 }
 
 .align-right {
@@ -824,7 +882,7 @@ onMounted(() => {
 .row-actions {
   justify-content: flex-end;
   flex-wrap: nowrap;
-  min-width: 340px;
+  min-width: 420px;
   white-space: nowrap;
 }
 
@@ -978,6 +1036,11 @@ onMounted(() => {
     align-items: center;
     justify-content: space-between;
     gap: 10px;
+  }
+
+  .mobile-order__tags {
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 
   .mobile-order p {

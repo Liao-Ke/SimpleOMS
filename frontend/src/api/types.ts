@@ -281,6 +281,7 @@ export interface CustomerAddressPayload {
 }
 
 export type OrderStatus = 0 | 1 | 2
+export type ApprovalStatus = 0 | 1 | 2 | 3
 
 export interface OrderItemRecord {
   id?: number
@@ -337,6 +338,13 @@ export interface OrderRecord {
   orderDiscountAmount?: number
   concessionAmount?: number
   concessionRate?: number
+  approvalStatus?: ApprovalStatus
+  approvalStatusText?: string
+  approvalReason?: string
+  approvalOperatorUserId?: number
+  approvalOperatorUsername?: string
+  approvalRemark?: string
+  approvalTime?: string
   address?: string
   status: OrderStatus
   statusText: string
@@ -390,6 +398,11 @@ export interface OrderItemPayload {
 
 export interface OrderStatusPayload {
   status: 1 | 2
+}
+
+export interface OrderApprovalPayload {
+  action: 'APPROVE' | 'REJECT'
+  remark?: string
 }
 
 export class ApiBusinessError extends Error {

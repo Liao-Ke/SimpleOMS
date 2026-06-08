@@ -1,6 +1,7 @@
 package com.example.order.service.impl;
 
 import cn.dev33.satoken.stp.StpUtil;
+import com.example.order.common.ApprovalStatusEnum;
 import com.example.order.common.BusinessException;
 import com.example.order.common.InventoryFlowTypeEnum;
 import com.example.order.common.OrderStatusEnum;
@@ -57,6 +58,7 @@ public class OrderServiceImpl implements OrderService {
 
     private static final BigDecimal MONEY_ZERO = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
     private static final BigDecimal MAX_DISCOUNT = BigDecimal.ONE.setScale(2, RoundingMode.HALF_UP);
+    private static final BigDecimal APPROVAL_CONCESSION_RATE_THRESHOLD = new BigDecimal("0.2000");
 
     private record OrderLineDraft(int quantity, BigDecimal discount) {
     }
@@ -282,6 +284,16 @@ public class OrderServiceImpl implements OrderService {
         vo.setOrderDiscountAmount(order.getOrderDiscountAmount() != null ? order.getOrderDiscountAmount() : MONEY_ZERO);
         vo.setConcessionAmount(order.getConcessionAmount() != null ? order.getConcessionAmount() : MONEY_ZERO);
         vo.setConcessionRate(order.getConcessionRate() != null ? order.getConcessionRate() : BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP));
+        ApprovalStatusEnum approvalStatus = order.getApprovalStatus() != null ? order.getApprovalStatus() : ApprovalStatusEnum.NOT_REQUIRED;
+        vo.setApprovalStatus(approvalStatus.getCode());
+        vo.setApprovalStatusText(approvalStatus.getText());
+        vo.setApprovalReason(order.getApprovalReason());
+        if (order.getApprovalOperatorUser() != null) {
+            vo.setApprovalOperatorUserId(order.getApprovalOperatorUser().getId());
+            vo.setApprovalOperatorUsername(order.getApprovalOperatorUser().getUsername());
+        }
+        vo.setApprovalRemark(order.getApprovalRemark());
+        vo.setApprovalTime(order.getApprovalTime());
         vo.setAddress(order.getAddress());
         vo.setStatus(order.getStatus().getCode());
         vo.setStatusText(order.getStatus().getText());
@@ -547,6 +559,52 @@ public class OrderServiceImpl implements OrderService {
         items.add(buildLegacyOrderItem(order));
     }
 
+    private String approvalThresholdText() {
+        return APPROVAL_CONCESSION_RATE_THRESHOLD.multiply(BigDecimal.valueOf(100))
+                .setScale(2, RoundingMode.HALF_UP)
+                .toPlainString() + "%";
+    }
+
+    private boolean needsConcessionApproval(Order order) {
+        return order.getConcessionRate() != null
+                && order.getConcessionRate().compareTo(APPROVAL_CONCESSION_RATE_THRESHOLD) > 0;
+    }
+
+    private void clearApprovalDecision(Order order) {
+        order.setApprovalOperatorUser(null);
+        order.setApprovalRemark(null);
+        order.setApprovalTime(null);
+    }
+
+    private void syncApprovalAfterPricing(Order order) {
+        if (!needsConcessionApproval(order)) {
+            order.setApprovalStatus(ApprovalStatusEnum.NOT_REQUIRED);
+            order.setApprovalReason(null);
+            clearApprovalDecision(order);
+            return;
+        }
+
+        order.setApprovalStatus(ApprovalStatusEnum.PENDING);
+        order.setApprovalReason("总让利比例超过当前基础阈值 " + approvalThresholdText());
+        clearApprovalDecision(order);
+    }
+
+    private String normalizeApprovalAction(String action) {
+        return action == null ? "" : action.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private void ensureOrderApprovalPassed(Order order) {
+        ApprovalStatusEnum approvalStatus = order.getApprovalStatus() != null
+                ? order.getApprovalStatus()
+                : ApprovalStatusEnum.NOT_REQUIRED;
+        if (approvalStatus == ApprovalStatusEnum.PENDING) {
+            throw new BusinessException(409, "订单优惠待审批，审批通过后才能完成订单");
+        }
+        if (approvalStatus == ApprovalStatusEnum.REJECTED) {
+            throw new BusinessException(409, "订单优惠审批已拒绝，不能完成订单");
+        }
+    }
+
     private void resetItemAmountBeforeOrderDiscount(OrderItem item) {
         BigDecimal discount = item.getDiscount() != null ? item.getDiscount() : MAX_DISCOUNT;
         BigDecimal originalAmount = money(item.getUnitPrice().multiply(BigDecimal.valueOf(item.getQuantity())));
@@ -627,6 +685,7 @@ public class OrderServiceImpl implements OrderService {
         order.setConcessionRate(order.getOriginalAmount().compareTo(BigDecimal.ZERO) == 0
                 ? BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP)
                 : concessionAmount.divide(order.getOriginalAmount(), 4, RoundingMode.HALF_UP));
+        syncApprovalAfterPricing(order);
     }
 
     @Override
@@ -800,6 +859,46 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional
+    public Result<?> approveOrder(Long id, OrderApprovalRequest request) {
+        Order order = orderRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new BusinessException(404, "订单不存在"));
+
+        if (order.getStatus() != OrderStatusEnum.PENDING) {
+            throw new BusinessException(409, "仅待处理订单可审批");
+        }
+
+        ApprovalStatusEnum approvalStatus = order.getApprovalStatus() != null
+                ? order.getApprovalStatus()
+                : ApprovalStatusEnum.NOT_REQUIRED;
+        if (approvalStatus != ApprovalStatusEnum.PENDING) {
+            throw new BusinessException(409, "当前订单不处于待审批状态");
+        }
+
+        String action = normalizeApprovalAction(request.getAction());
+        ApprovalStatusEnum nextStatus;
+        String message;
+        if ("APPROVE".equals(action)) {
+            nextStatus = ApprovalStatusEnum.APPROVED;
+            message = "订单审批已通过";
+        } else if ("REJECT".equals(action)) {
+            nextStatus = ApprovalStatusEnum.REJECTED;
+            message = "订单审批已拒绝";
+        } else {
+            throw new BusinessException(400, "审批动作仅支持 APPROVE 或 REJECT");
+        }
+
+        User operator = userRepository.findById(getCurrentUserId()).orElseThrow();
+        order.setApprovalStatus(nextStatus);
+        order.setApprovalOperatorUser(operator);
+        order.setApprovalRemark(limit(trimToNull(request.getRemark()), 255));
+        order.setApprovalTime(LocalDateTime.now());
+
+        orderRepository.save(order);
+        return Result.ok(message, null);
+    }
+
+    @Override
+    @Transactional
     public Result<?> deleteOrder(Long id) {
         Long currentUserId = getCurrentUserId();
         boolean isAdmin = StpUtil.hasRole("ADMIN");
@@ -858,6 +957,7 @@ public class OrderServiceImpl implements OrderService {
             List<InventoryService.StockChange> stockChanges = releaseStock(quantities, products);
             recordOrderFlows(stockChanges, InventoryFlowTypeEnum.ORDER_RELEASE, order, operator, "取消待处理订单释放库存");
         } else if (newStatus == OrderStatusEnum.DONE) {
+            ensureOrderApprovalPassed(order);
             List<InventoryService.StockChange> stockChanges = outboundStock(quantities, products);
             recordOrderFlows(stockChanges, InventoryFlowTypeEnum.OUTBOUND, order, operator, "完成订单扣减实际库存并释放占用");
         }

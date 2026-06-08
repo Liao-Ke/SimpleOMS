@@ -1,6 +1,7 @@
 package com.example.order.controller;
 
 import cn.dev33.satoken.annotation.SaCheckLogin;
+import cn.dev33.satoken.annotation.SaCheckRole;
 import com.example.order.common.Result;
 import com.example.order.dto.*;
 import com.example.order.service.OrderService;
@@ -44,5 +45,11 @@ public class OrderController {
     @PatchMapping("/{id}/status")
     public Result<?> changeStatus(@PathVariable Long id, @Valid @RequestBody OrderStatusRequest request) {
         return orderService.changeStatus(id, request);
+    }
+
+    @PatchMapping("/{id}/approval")
+    @SaCheckRole("ADMIN")
+    public Result<?> approveOrder(@PathVariable Long id, @Valid @RequestBody OrderApprovalRequest request) {
+        return orderService.approveOrder(id, request);
     }
 }

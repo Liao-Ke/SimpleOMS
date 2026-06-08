@@ -1,5 +1,6 @@
 package com.example.order.entity;
 
+import com.example.order.common.ApprovalStatusEnum;
 import com.example.order.common.OrderStatusEnum;
 import jakarta.persistence.*;
 import lombok.Data;
@@ -103,6 +104,23 @@ public class Order {
 
     @Column(name = "concession_rate", columnDefinition = "DECIMAL(7,4)")
     private BigDecimal concessionRate;
+
+    @Enumerated(EnumType.ORDINAL)
+    @Column(name = "approval_status", columnDefinition = "TINYINT", nullable = false)
+    private ApprovalStatusEnum approvalStatus = ApprovalStatusEnum.NOT_REQUIRED;
+
+    @Column(name = "approval_reason", length = 255)
+    private String approvalReason;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "approval_operator_user_id", foreignKey = @ForeignKey(name = "fk_order_approval_operator_user"))
+    private User approvalOperatorUser;
+
+    @Column(name = "approval_remark", length = 255)
+    private String approvalRemark;
+
+    @Column(name = "approval_time")
+    private LocalDateTime approvalTime;
 
     @Column(length = 255)
     private String address;

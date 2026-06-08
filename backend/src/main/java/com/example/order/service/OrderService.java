@@ -16,4 +16,6 @@ public interface OrderService {
     Result<?> deleteOrder(Long id);
 
     Result<?> changeStatus(Long id, OrderStatusRequest request);
+
+    Result<?> approveOrder(Long id, OrderApprovalRequest request);
 }

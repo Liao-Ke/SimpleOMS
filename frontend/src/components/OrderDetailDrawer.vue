@@ -2,12 +2,14 @@
 import { computed } from 'vue'
 import type { OrderItemRecord, OrderRecord } from '@/api/types'
 import { formatMoney } from '@/utils/format'
+import ApprovalTag from './ApprovalTag.vue'
 import StatusTag from './StatusTag.vue'
 
 const props = defineProps<{
   visible: boolean
   order: OrderRecord | null
   loading?: boolean
+  showApprovalActions?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -16,6 +18,8 @@ const emit = defineEmits<{
   delete: [order: OrderRecord]
   complete: [order: OrderRecord]
   cancelOrder: [order: OrderRecord]
+  approve: [order: OrderRecord]
+  reject: [order: OrderRecord]
 }>()
 
 const drawerVisible = computed({
@@ -53,6 +57,14 @@ const orderItems = computed<OrderItemRecord[]>(() => {
   }]
 })
 
+const canApproveOrder = computed(() => props.showApprovalActions && props.order?.status === 0 && props.order.approvalStatus === 1)
+const canCompleteOrder = computed(() => {
+  if (props.order?.status !== 0) {
+    return false
+  }
+  return props.order.approvalStatus !== 1 && props.order.approvalStatus !== 3
+})
+
 function displayItemName(item: OrderItemRecord) {
   return item.productNameSnapshot || item.productName
 }
@@ -61,7 +73,7 @@ function formatPercent(value?: number | null) {
   return `${(Number(value || 0) * 100).toFixed(2)}%`
 }
 
-function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder') {
+function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder' | 'approve' | 'reject') {
   if (!props.order) {
     return
   }
@@ -72,6 +84,10 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder') {
     emit('delete', props.order)
   } else if (type === 'complete') {
     emit('complete', props.order)
+  } else if (type === 'approve') {
+    emit('approve', props.order)
+  } else if (type === 'reject') {
+    emit('reject', props.order)
   } else {
     emit('cancelOrder', props.order)
   }
@@ -241,6 +257,34 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder') {
         </section>
 
         <section class="detail-section">
+          <h3>优惠审批</h3>
+          <dl>
+            <div>
+              <dt>审批状态</dt>
+              <dd>
+                <ApprovalTag :status="props.order.approvalStatus" :text="props.order.approvalStatusText" />
+              </dd>
+            </div>
+            <div v-if="props.order.approvalReason">
+              <dt>触发原因</dt>
+              <dd>{{ props.order.approvalReason }}</dd>
+            </div>
+            <div v-if="props.order.approvalOperatorUsername">
+              <dt>处理人</dt>
+              <dd>{{ props.order.approvalOperatorUsername }}</dd>
+            </div>
+            <div v-if="props.order.approvalTime">
+              <dt>处理时间</dt>
+              <dd class="number-text">{{ props.order.approvalTime }}</dd>
+            </div>
+            <div v-if="props.order.approvalRemark">
+              <dt>审批备注</dt>
+              <dd>{{ props.order.approvalRemark }}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="detail-section">
           <h3>收货地址快照</h3>
           <p class="detail-address">{{ props.order.addressSnapshot || props.order.address || '未填写' }}</p>
         </section>
@@ -262,7 +306,11 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder') {
         <div class="drawer-actions">
           <template v-if="props.order.status === 0">
             <t-button variant="outline" @click="emitWithOrder('edit')">编辑</t-button>
-            <t-button theme="success" @click="emitWithOrder('complete')">标记完成</t-button>
+            <template v-if="canApproveOrder">
+              <t-button theme="success" @click="emitWithOrder('approve')">审批通过</t-button>
+              <t-button theme="danger" variant="outline" @click="emitWithOrder('reject')">审批拒绝</t-button>
+            </template>
+            <t-button v-if="canCompleteOrder" theme="success" @click="emitWithOrder('complete')">标记完成</t-button>
             <t-button theme="warning" variant="outline" @click="emitWithOrder('cancelOrder')">取消订单</t-button>
             <t-button theme="danger" variant="outline" @click="emitWithOrder('delete')">删除</t-button>
           </template>

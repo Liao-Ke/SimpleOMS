@@ -1,6 +1,7 @@
 import { request, unwrap } from './client'
 import type {
   ApiResult,
+  OrderApprovalPayload,
   OrderCreatePayload,
   OrderQueryParams,
   OrderRecord,
@@ -41,6 +42,13 @@ export function deleteOrderApi(id: number) {
 
 export function changeOrderStatusApi(id: number, payload: OrderStatusPayload) {
   return unwrap(request<ApiResult<null>>(`/orders/${id}/status`, {
+    method: 'PATCH',
+    body: payload,
+  }))
+}
+
+export function approveOrderApi(id: number, payload: OrderApprovalPayload) {
+  return unwrap(request<ApiResult<null>>(`/orders/${id}/approval`, {
     method: 'PATCH',
     body: payload,
   }))

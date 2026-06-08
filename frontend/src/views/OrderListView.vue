@@ -18,6 +18,7 @@ import {
 } from '@/api/orders'
 import type { OrderRecord, OrderStatus, PageResult } from '@/api/types'
 import { ApiBusinessError } from '@/api/types'
+import ApprovalTag from '@/components/ApprovalTag.vue'
 import OrderDetailDrawer from '@/components/OrderDetailDrawer.vue'
 import OrderFormDialog from '@/components/OrderFormDialog.vue'
 import StatusTag from '@/components/StatusTag.vue'
@@ -321,6 +322,10 @@ function canChangeStatus(order: OrderRecord) {
   return order.status === 0
 }
 
+function canComplete(order: OrderRecord) {
+  return order.status === 0 && order.approvalStatus !== 1 && order.approvalStatus !== 3
+}
+
 function onSaved() {
   fetchOrders({ keepPage: formMode.value === 'edit' })
 }
@@ -437,6 +442,7 @@ onMounted(() => {
                   <th class="align-center">数量</th>
                   <th class="align-right">金额</th>
                   <th>状态</th>
+                  <th>审批</th>
                   <th>下单时间</th>
                   <th>更新时间</th>
                   <th class="align-right action-head">操作</th>
@@ -450,6 +456,7 @@ onMounted(() => {
                   <td class="number-text align-center">{{ order.quantity }}</td>
                   <td class="money-text align-right">{{ formatMoney(order.totalAmount) }}</td>
                   <td><StatusTag :status="order.status" :text="order.statusText" /></td>
+                  <td><ApprovalTag :status="order.approvalStatus" :text="order.approvalStatusText" /></td>
                   <td class="number-text time-cell">{{ formatDateTime(order.createTime) }}</td>
                   <td class="number-text time-cell">{{ formatDateTime(order.updateTime) }}</td>
                   <td class="row-actions">
@@ -460,7 +467,7 @@ onMounted(() => {
                       </template>
                       编辑
                     </t-button>
-                    <t-button v-if="canChangeStatus(order)" theme="success" variant="text" size="small" @click="openConfirm('complete', order)">
+                    <t-button v-if="canComplete(order)" theme="success" variant="text" size="small" @click="openConfirm('complete', order)">
                       <template #icon>
                         <CheckCircleIcon />
                       </template>
@@ -485,7 +492,10 @@ onMounted(() => {
             <article v-for="order in orderRows" :key="order.id" class="mobile-order" :class="`row-status--${order.status}`">
               <div class="mobile-order__head">
                 <span class="number-text">{{ order.orderNo }}</span>
-                <StatusTag :status="order.status" :text="order.statusText" />
+                <div class="mobile-order__tags">
+                  <StatusTag :status="order.status" :text="order.statusText" />
+                  <ApprovalTag :status="order.approvalStatus" :text="order.approvalStatusText" />
+                </div>
               </div>
               <strong :title="displayProductTitle(order)">{{ displayProductName(order) }}</strong>
               <div class="mobile-order__meta">
@@ -496,7 +506,7 @@ onMounted(() => {
               <div class="mobile-order__actions">
                 <t-button variant="text" size="small" @click="openDetail(order)">详情</t-button>
                 <t-button v-if="canEdit(order)" variant="text" size="small" @click="openEditDialog(order)">编辑</t-button>
-                <t-button v-if="canChangeStatus(order)" theme="success" variant="text" size="small" @click="openConfirm('complete', order)">完成</t-button>
+                <t-button v-if="canComplete(order)" theme="success" variant="text" size="small" @click="openConfirm('complete', order)">完成</t-button>
                 <t-button v-if="canChangeStatus(order)" theme="warning" variant="text" size="small" @click="openConfirm('cancel', order)">取消</t-button>
                 <t-button v-if="canDelete(order)" theme="danger" variant="text" size="small" @click="openConfirm('delete', order)">删除</t-button>
               </div>
@@ -594,7 +604,8 @@ onMounted(() => {
 .toolbar-actions,
 .filter-actions,
 .row-actions,
-.mobile-order__actions {
+.mobile-order__actions,
+.mobile-order__tags {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -696,7 +707,7 @@ onMounted(() => {
 
 .orders-table {
   width: 100%;
-  min-width: 1610px;
+  min-width: 1720px;
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -785,14 +796,19 @@ onMounted(() => {
 }
 
 .orders-table th:nth-child(7),
-.orders-table td:nth-child(7),
+.orders-table td:nth-child(7) {
+  width: 108px;
+}
+
 .orders-table th:nth-child(8),
-.orders-table td:nth-child(8) {
+.orders-table td:nth-child(8),
+.orders-table th:nth-child(9),
+.orders-table td:nth-child(9) {
   width: 168px;
 }
 
-.orders-table th:nth-child(9),
-.orders-table td:nth-child(9) {
+.orders-table th:nth-child(10),
+.orders-table td:nth-child(10) {
   width: 340px;
 }
 
@@ -964,6 +980,11 @@ onMounted(() => {
     align-items: center;
     justify-content: space-between;
     gap: 10px;
+  }
+
+  .mobile-order__tags {
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 
   .mobile-order p {
