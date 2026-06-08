@@ -1,36 +1,36 @@
-# 订单管理系统 API 接口文档
+# 客户中心订单管理系统 API 接口文档
 
-| 文档版本 | 修改日期   | 修改人 | 修改说明                                                  |
-| -------- | ---------- | ------ | --------------------------------------------------------- |
-| V1.0     | 2026-06-05 | -      | 初稿，接口定义                                            |
-| V1.1     | 2026-06-05 | -      | 补充错误场景示例、规范登录失败状态码为401、参数默认值标注 |
-| V1.2     | 2026-06-06 | -      | 补充 admin 管理员角色、产品管理、用户管理和全站订单权限 |
-| V1.3     | 2026-06-07 | -      | 补充订单库存联动与库存不足错误 |
+| 文档版本 | 修改日期 | 修改人 | 修改说明 |
+| --- | --- | --- | --- |
+| V1.0 | 2026-06-05 | - | 初稿，接口定义 |
+| V1.2 | 2026-06-06 | - | 补充管理员产品管理、用户管理和全站订单权限 |
+| V1.3 | 2026-06-07 | - | 补充订单库存联动与库存不足错误 |
+| V2.0 | 2026-06-08 | - | 整合客户中心目标接口规划 |
 
 ---
 
-> **版本范围说明**：当前已实现 API 包含登录/退出、产品列表、订单 CRUD、订单状态变更、订单库存联动，以及 V1.2 `/api/admin/**` 管理员接口和订单全站管理能力。
+> **范围说明**：第 1-4 节描述当前已实现 API；第 5 节为 V2.0 目标接口规划，客户、库存、审批、支付、出库、退货、报表等接口尚未实现。
 
-## 1. 接口通用规范
+## 1. 通用规范
 
 ### 1.1 基础信息
-- **Base URL**：`http://localhost:8080/api`
-- **请求格式**：`application/json`（除特殊说明）
-- **响应格式**：`application/json`
-- **字符编码**：UTF-8
 
-### 1.2 认证方式
-- 采用 **Sa-Token** 认证，登录成功后服务端返回 `token`。
-- 除登录接口外，所有业务接口请求头需携带：
-  ```
-  Authorization: Bearer {token}
-  ```
-- 或使用 Sa-Token 默认的 Header 名称：`satoken`。
-- 未认证或 token 过期时，接口返回 `code: 401`。
-- 管理员接口要求当前用户角色为 `ADMIN`；非管理员访问返回 `code: 403`。
+- Base URL：`http://localhost:8080/api`
+- 请求格式：`application/json`
+- 响应格式：`application/json`
+- 字符编码：UTF-8
+
+### 1.2 认证
+
+- 采用 Sa-Token 认证。
+- 登录成功后返回 `token`。
+- 除登录接口外，所有业务接口需要携带 token。
+- 前端当前优先使用 `Authorization: Bearer {token}`，也可按 Sa-Token 配置使用 `satoken: {token}`。
+- 未认证或 token 过期返回 `code: 401`。
+- 管理员接口要求角色为 `ADMIN`，非管理员返回 `code: 403`。
 
 ### 1.3 统一响应结构
-所有接口返回如下 JSON 格式：
+
 ```json
 {
   "code": 200,
@@ -39,47 +39,50 @@
 }
 ```
 
-| 字段    | 类型   | 说明                                                         |
-| ------- | ------ | ------------------------------------------------------------ |
-| code    | int    | 业务状态码，见1.4状态码说明                                  |
-| message | string | 提示信息，成功或错误描述                                     |
-| data    | any    | 返回数据，可能为对象、数组或 null，分页接口增加 `total`、`pages` 等字段 |
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| code | int | 业务状态码 |
+| message | string | 成功或错误提示 |
+| data | any | 返回数据，可能为对象、数组、分页对象或 null |
 
 ### 1.4 常见业务状态码
-| code | 含义                                |
-| ---- | ----------------------------------- |
-| 200  | 请求成功                            |
-| 400  | 请求参数错误（校验失败）            |
-| 401  | 未登录、token 失效或用户名/密码错误 |
-| 403  | 无权限操作（如订单不属于当前用户、非管理员访问管理员接口） |
-| 404  | 资源不存在                          |
-| 409  | 业务冲突（如订单状态不允许操作、产品库存不足） |
-| 500  | 服务器内部错误                      |
 
----
+| code | 含义 |
+| --- | --- |
+| 200 | 请求成功 |
+| 400 | 请求参数错误 |
+| 401 | 未登录、token 失效或用户名/密码错误 |
+| 403 | 无权限操作 |
+| 404 | 资源不存在 |
+| 409 | 业务冲突 |
+| 500 | 服务器内部错误 |
 
-## 2. 接口详细定义
+## 2. 当前已实现接口
 
 ### 2.1 认证模块
 
-#### 2.1.1 用户登录
-- **接口**：`POST /auth/login`
-- **描述**：验证用户名密码，成功返回 token 及用户基本信息。
-- **请求头**：无需认证。
+| 方法 | 路径 | 认证 | 说明 |
+| --- | --- | --- | --- |
+| POST | `/auth/login` | 无 | 登录，返回 token 和用户信息 |
+| POST | `/auth/logout` | 登录 | 退出登录，使 token 失效 |
 
-**请求参数（Body JSON）**
-| 字段     | 类型   | 必填 | 说明   |
-| -------- | ------ | ---- | ------ |
-| username | string | 是   | 用户名 |
-| password | string | 是   | 密码   |
+#### 登录请求
 
-**成功响应 `code: 200`**
+```json
+{
+  "username": "admin",
+  "password": "123456"
+}
+```
+
+#### 登录成功响应
+
 ```json
 {
   "code": 200,
   "message": "登录成功",
   "data": {
-    "token": "satoken-xxxx-xxxx-xxxx",
+    "token": "satoken-xxxx",
     "user": {
       "id": 1,
       "username": "admin",
@@ -89,352 +92,139 @@
 }
 ```
 
-**失败响应（用户名或密码错误）**
-```json
-{
-  "code": 401,
-  "message": "用户名或密码错误",
-  "data": null
-}
-```
-
-#### 2.1.2 用户退出
-- **接口**：`POST /auth/logout`
-- **描述**：注销当前登录会话，使 token 失效。
-- **认证**：需携带 token。
-
-**请求参数**：无
-
-**成功响应**
-```json
-{
-  "code": 200,
-  "message": "退出成功",
-  "data": null
-}
-```
-
----
-
 ### 2.2 产品模块
 
-#### 2.2.1 获取产品列表
-- **接口**：`GET /products`
-- **描述**：返回全部产品数据，供订单新增/编辑时下拉选择，不分页。
-- **认证**：需携带 token。
+| 方法 | 路径 | 认证 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/products` | 登录 | 查询全部产品，供订单下拉选择 |
+| GET | `/admin/products` | `ADMIN` | 管理员分页查询产品 |
+| GET | `/admin/products/{id}` | `ADMIN` | 管理员查看产品详情 |
+| POST | `/admin/products` | `ADMIN` | 管理员新增产品 |
+| PUT | `/admin/products/{id}` | `ADMIN` | 管理员修改产品 |
+| DELETE | `/admin/products/{id}` | `ADMIN` | 管理员删除未被订单引用的产品 |
 
-**请求参数**：无
+#### 产品字段
 
-**成功响应**
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | long | 产品 ID |
+| name | string | 产品名称 |
+| price | decimal | 单价 |
+| description | string | 描述 |
+| stock | int | 当前可用库存 |
+| createTime | string | 创建时间 |
+| updateTime | string | 更新时间 |
+
+#### 管理员产品查询参数
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| page | int | 否 | 页码，从 1 开始，默认 1 |
+| size | int | 否 | 每页条数，默认 10 |
+| keyword | string | 否 | 产品名称或描述模糊匹配 |
+
+#### 新增/修改产品请求
+
 ```json
 {
-  "code": 200,
-  "message": "成功",
-  "data": [
-    {
-      "id": 1,
-      "name": "商品A - 无线鼠标",
-      "price": 19.90,
-      "description": "静音无线办公鼠标",
-      "stock": 100,
-      "createTime": "2026-06-05T14:30:25"
-    }
-  ]
+  "name": "机械键盘",
+  "price": 399.00,
+  "stock": 100,
+  "description": "办公外设"
 }
 ```
 
-> 当前 `Product` 实体返回字段为 `id/name/price/description/stock/createTime/updateTime`。
+规则：
 
-#### 2.2.2 管理员分页查询产品
-- **接口**：`GET /admin/products`
-- **描述**：管理员分页查询产品资料。
-- **认证**：需携带 token，角色为 `ADMIN`。
-
-**请求参数（Query 参数）**
-| 字段    | 类型   | 必填 | 说明                         |
-| ------- | ------ | ---- | ---------------------------- |
-| page    | int    | 否   | 页码，从 1 开始，默认 1      |
-| size    | int    | 否   | 每页条数，默认 10            |
-| keyword | string | 否   | 产品名称或描述模糊匹配       |
-
-**成功响应**
-```json
-{
-  "code": 200,
-  "message": "成功",
-  "data": {
-    "records": [
-      {
-        "id": 1,
-        "name": "商品A - 无线鼠标",
-        "price": 19.90,
-        "description": "静音无线办公鼠标",
-        "stock": 100,
-        "createTime": "2026-06-05 14:30:25",
-        "updateTime": "2026-06-05 14:30:25"
-      }
-    ],
-    "total": 1,
-    "size": 10,
-    "current": 1,
-    "pages": 1
-  }
-}
-```
-
-#### 2.2.3 获取产品详情
-- **接口**：`GET /admin/products/{id}`
-- **描述**：管理员查看单个产品详情。
-- **认证**：需携带 token，角色为 `ADMIN`。
-
-#### 2.2.4 新增产品
-- **接口**：`POST /admin/products`
-- **描述**：管理员新增产品。
-- **认证**：需携带 token，角色为 `ADMIN`。
-
-**请求参数（Body JSON）**
-| 字段        | 类型    | 必填 | 说明                    |
-| ----------- | ------- | ---- | ----------------------- |
-| name        | string  | 是   | 产品名称，最长100字符   |
-| price       | decimal | 是   | 单价，不小于 0          |
-| stock       | int     | 是   | 当前可用库存，不小于 0  |
-| description | string  | 否   | 产品描述，最长500字符   |
-
-**成功响应**
-```json
-{
-  "code": 200,
-  "message": "产品创建成功",
-  "data": {
-    "id": 4,
-    "name": "测试产品",
-    "price": 88.00,
-    "description": "测试描述",
-    "stock": 50
-  }
-}
-```
-
-#### 2.2.5 修改产品
-- **接口**：`PUT /admin/products/{id}`
-- **描述**：管理员修改产品名称、价格、当前可用库存和描述。历史订单中的 `unitPrice` 与 `totalAmount` 不随产品价格变化。
-- **认证**：需携带 token，角色为 `ADMIN`。
-
-**请求参数**：同新增产品。
-
-#### 2.2.6 删除产品
-- **接口**：`DELETE /admin/products/{id}`
-- **描述**：管理员删除未被订单引用的产品；已被订单引用时拒绝删除。
-- **认证**：需携带 token，角色为 `ADMIN`。
-
-**失败响应（产品已被订单引用）**
-```json
-{
-  "code": 409,
-  "message": "产品已被订单引用，无法删除",
-  "data": null
-}
-```
+- `name` 必填，最长 100 字符。
+- `price` 不小于 0。
+- `stock` 不小于 0。
+- `description` 最长 500 字符。
+- 已被订单引用的产品不可删除，返回 `409`。
 
 ### 2.3 用户管理模块
 
-> 本模块为 V1.2 已实现接口。
+| 方法 | 路径 | 认证 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/admin/users` | `ADMIN` | 分页查询用户 |
+| POST | `/admin/users` | `ADMIN` | 新增用户 |
+| PATCH | `/admin/users/{id}/enabled` | `ADMIN` | 启用或禁用用户 |
+| PATCH | `/admin/users/{id}/password` | `ADMIN` | 重置用户密码 |
+| PATCH | `/admin/users/{id}/role` | `ADMIN` | 调整用户角色 |
 
-#### 2.3.1 分页查询用户
-- **接口**：`GET /admin/users`
-- **描述**：管理员分页查询用户账号。
-- **认证**：需携带 token，角色为 `ADMIN`。
+#### 用户查询参数
 
-**请求参数（Query 参数）**
-| 字段     | 类型    | 必填 | 说明                         |
-| -------- | ------- | ---- | ---------------------------- |
-| page     | int     | 否   | 页码，从 1 开始，默认 1      |
-| size     | int     | 否   | 每页条数，默认 10            |
-| username | string  | 否   | 用户名模糊匹配               |
-| role     | string  | 否   | `ADMIN` 或 `USER`            |
-| enabled  | boolean | 否   | 是否启用                     |
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| page | int | 否 | 页码，从 1 开始，默认 1 |
+| size | int | 否 | 每页条数，默认 10 |
+| username | string | 否 | 用户名模糊匹配 |
+| role | string | 否 | `ADMIN` 或 `USER` |
+| enabled | boolean | 否 | 是否启用 |
 
-**成功响应**
-```json
-{
-  "code": 200,
-  "message": "成功",
-  "data": {
-    "records": [
-      {
-        "id": 1,
-        "username": "admin",
-        "role": "ADMIN",
-        "enabled": true,
-        "createTime": "2026-06-05 14:30:25",
-        "updateTime": "2026-06-05 14:30:25"
-      }
-    ],
-    "total": 1,
-    "size": 10,
-    "current": 1,
-    "pages": 1
-  }
-}
-```
+#### 用户字段
 
-#### 2.3.2 新增用户
-- **接口**：`POST /admin/users`
-- **描述**：管理员新增用户。
-- **认证**：需携带 token，角色为 `ADMIN`。
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | long | 用户 ID |
+| username | string | 用户名 |
+| role | string | `ADMIN` 或 `USER` |
+| enabled | boolean | 是否启用 |
+| createTime | string | 创建时间 |
+| updateTime | string | 更新时间 |
 
-**请求参数（Body JSON）**
-| 字段     | 类型   | 必填 | 说明              |
-| -------- | ------ | ---- | ----------------- |
-| username | string | 是   | 用户名，唯一      |
-| password | string | 是   | 初始密码          |
-| role     | string | 是   | `ADMIN` 或 `USER` |
-| enabled  | boolean | 否  | 是否启用，默认 true |
+规则：
 
-#### 2.3.3 启用或禁用用户
-- **接口**：`PATCH /admin/users/{id}/enabled`
-- **描述**：管理员启用或禁用用户；不能禁用当前登录管理员自己。
-- **认证**：需携带 token，角色为 `ADMIN`。
-
-**请求参数（Body JSON）**
-| 字段    | 类型    | 必填 | 说明     |
-| ------- | ------- | ---- | -------- |
-| enabled | boolean | 是   | 是否启用 |
-
-#### 2.3.4 重置用户密码
-- **接口**：`PATCH /admin/users/{id}/password`
-- **描述**：管理员重置用户密码，后端使用 BCrypt 存储新密码。
-- **认证**：需携带 token，角色为 `ADMIN`。
-
-**请求参数（Body JSON）**
-| 字段     | 类型   | 必填 | 说明   |
-| -------- | ------ | ---- | ------ |
-| password | string | 是   | 新密码 |
-
-#### 2.3.5 调整用户角色
-- **接口**：`PATCH /admin/users/{id}/role`
-- **描述**：管理员调整用户角色；不能将当前登录管理员自己的角色调整为 `USER`。
-- **认证**：需携带 token，角色为 `ADMIN`。
-
-**请求参数（Body JSON）**
-| 字段 | 类型   | 必填 | 说明              |
-| ---- | ------ | ---- | ----------------- |
-| role | string | 是   | `ADMIN` 或 `USER` |
-
----
+- 用户名唯一。
+- 密码使用 BCrypt 存储。
+- 禁用用户不能登录。
+- 管理员不能禁用自己，也不能将自己的角色调整为 `USER`。
 
 ### 2.4 订单模块
 
-#### 2.4.1 分页查询订单列表
-- **接口**：`GET /orders`
-- **描述**：按条件分页查询订单，普通用户自动过滤当前登录用户数据；管理员可查询所有用户订单。
-- **认证**：需携带 token。
+| 方法 | 路径 | 认证 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/orders` | 登录 | 分页查询订单；普通用户自动过滤自己，管理员可查询全站 |
+| GET | `/orders/{id}` | 登录 | 查询订单详情 |
+| POST | `/orders` | 登录 | 创建订单 |
+| PUT | `/orders/{id}` | 登录 | 修改订单数量和地址 |
+| DELETE | `/orders/{id}` | 登录 | 删除待处理或已取消订单 |
+| PATCH | `/orders/{id}/status` | 登录 | 将待处理订单变更为已完成或已取消 |
 
-**请求参数（Query 参数）**
-| 字段        | 类型   | 必填 | 说明                                   |
-| ----------- | ------ | ---- | -------------------------------------- |
-| page        | int    | 否   | 页码，从 1 开始，**默认 1**            |
-| size        | int    | 否   | 每页条数，**默认 10**                  |
-| productName | string | 否   | 产品名称模糊匹配                       |
-| status      | int    | 否   | 订单状态：0-待处理，1-已完成，2-已取消 |
-| startTime   | string | 否   | 开始时间，格式 `yyyy-MM-dd HH:mm:ss`   |
-| endTime     | string | 否   | 结束时间，格式 `yyyy-MM-dd HH:mm:ss`   |
-| userId      | long   | 否   | 下单用户ID，仅管理员可用     |
-| username    | string | 否   | 下单用户名模糊匹配，仅管理员可用 |
+#### 订单查询参数
 
-**请求示例**
-```
-GET /orders?page=1&size=5&status=0&productName=鼠标&startTime=2026-01-01 00:00:00&endTime=2026-12-31 23:59:59
-```
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| page | int | 否 | 页码，从 1 开始，默认 1 |
+| size | int | 否 | 每页条数，默认 10 |
+| productName | string | 否 | 产品名称模糊匹配 |
+| status | int | 否 | 0 待处理、1 已完成、2 已取消 |
+| startTime | string | 否 | 开始时间，格式 `yyyy-MM-dd HH:mm:ss` |
+| endTime | string | 否 | 结束时间，格式 `yyyy-MM-dd HH:mm:ss` |
+| userId | long | 否 | 仅管理员可用 |
+| username | string | 否 | 仅管理员可用 |
 
-**成功响应**
-```json
-{
-  "code": 200,
-  "message": "成功",
-  "data": {
-    "records": [
-      {
-        "id": 1,
-        "orderNo": "ORD24060514302501",
-        "userId": 1,
-        "username": "admin",
-        "productId": 1,
-        "productName": "商品A - 无线鼠标",
-        "unitPrice": 19.90,
-        "quantity": 2,
-        "totalAmount": 39.80,
-        "address": "北京市朝阳区",
-        "status": 0,
-        "statusText": "待处理",
-        "createTime": "2026-06-05 14:30:25",
-        "updateTime": "2026-06-05 14:30:25"
-      }
-    ],
-    "total": 1,
-    "size": 5,
-    "current": 1,
-    "pages": 1
-  }
-}
-```
+#### 订单字段
 
-#### 2.4.2 获取订单详情
-- **接口**：`GET /orders/{id}`
-- **描述**：查询单个订单详情，普通用户需校验归属当前用户；管理员可查看任意订单。
-- **认证**：需携带 token。
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | long | 订单 ID |
+| orderNo | string | 订单编号 |
+| userId | long | 下单用户 ID |
+| username | string | 下单用户名 |
+| productId | long | 产品 ID |
+| productName | string | 产品名称 |
+| unitPrice | decimal | 下单单价快照 |
+| quantity | int | 数量 |
+| totalAmount | decimal | 总金额 |
+| address | string | 收货地址/备注 |
+| status | int | 状态值 |
+| statusText | string | 状态文案 |
+| createTime | string | 创建时间 |
+| updateTime | string | 更新时间 |
 
-**路径参数**
-| 字段 | 类型 | 说明   |
-| ---- | ---- | ------ |
-| id   | long | 订单ID |
+#### 创建订单请求
 
-**成功响应**
-```json
-{
-  "code": 200,
-  "message": "成功",
-  "data": {
-    "id": 1,
-    "orderNo": "ORD24060514302501",
-    "userId": 1,
-    "username": "admin",
-    "productId": 1,
-    "productName": "商品A - 无线鼠标",
-    "unitPrice": 19.90,
-    "quantity": 2,
-    "totalAmount": 39.80,
-    "address": "北京市朝阳区",
-    "status": 0,
-    "statusText": "待处理",
-    "createTime": "2026-06-05 14:30:25",
-    "updateTime": "2026-06-05 14:30:25"
-  }
-}
-```
-
-**失败响应（订单不属于当前用户）**
-```json
-{
-  "code": 403,
-  "message": "无权访问此订单",
-  "data": null
-}
-```
-
-#### 2.4.3 新增订单
-- **接口**：`POST /orders`
-- **描述**：创建新订单，自动计算金额，状态初始为待处理，并按订购数量扣减产品可用库存。新订单始终归属于当前登录用户。管理员也不代替用户创建订单。
-- **认证**：需携带 token。
-
-**请求参数（Body JSON）**
-| 字段      | 类型   | 必填 | 说明                        |
-| --------- | ------ | ---- | --------------------------- |
-| productId | long   | 是   | 产品ID                      |
-| quantity  | int    | 是   | 订购数量，必须 > 0 的正整数 |
-| address   | string | 否   | 收货地址/备注，最长255字符  |
-
-**请求示例**
 ```json
 {
   "productId": 1,
@@ -443,62 +233,16 @@ GET /orders?page=1&size=5&status=0&productName=鼠标&startTime=2026-01-01 00:00
 }
 ```
 
-**成功响应**
-```json
-{
-  "code": 200,
-  "message": "订单创建成功",
-  "data": {
-    "id": 2,
-    "orderNo": "ORD24060515001234"
-  }
-}
-```
+规则：
 
-**失败响应（参数校验）**
-```json
-{
-  "code": 400,
-  "message": "订购数量必须大于0",
-  "data": null
-}
-```
+- 新订单归属于当前登录用户。
+- 数量必须大于 0。
+- 后端按产品单价和数量计算金额。
+- 创建时扣减产品当前可用库存，库存不足返回 `409`。
+- 管理员也不代替其他用户创建订单。
 
-**失败响应（产品不存在）**
-```json
-{
-  "code": 404,
-  "message": "产品不存在",
-  "data": null
-}
-```
+#### 修改订单请求
 
-**失败响应（库存不足）**
-```json
-{
-  "code": 409,
-  "message": "产品库存不足",
-  "data": null
-}
-```
-
-#### 2.4.4 修改订单
-- **接口**：`PUT /orders/{id}`
-- **描述**：修改订单的数量与地址，仅限“待处理”状态且为当前用户所有。数量变更会按新旧数量差额调整产品可用库存；管理员不代替用户修改订单内容。
-- **认证**：需携带 token。
-
-**路径参数**
-| 字段 | 类型 | 说明   |
-| ---- | ---- | ------ |
-| id   | long | 订单ID |
-
-**请求参数（Body JSON）**
-| 字段     | 类型   | 必填 | 说明                       |
-| -------- | ------ | ---- | -------------------------- |
-| quantity | int    | 是   | 订购数量，必须 > 0         |
-| address  | string | 否   | 收货地址/备注，最长255字符 |
-
-**请求示例**
 ```json
 {
   "quantity": 5,
@@ -506,138 +250,162 @@ GET /orders?page=1&size=5&status=0&productName=鼠标&startTime=2026-01-01 00:00
 }
 ```
 
-**成功响应**
-```json
-{
-  "code": 200,
-  "message": "订单修改成功",
-  "data": null
-}
-```
+规则：
 
-**失败响应（状态不允许）**
-```json
-{
-  "code": 409,
-  "message": "仅待处理状态的订单可修改",
-  "data": null
-}
-```
+- 仅订单所属用户可修改。
+- 仅待处理订单可修改。
+- 仅可修改数量和地址/备注，不可修改产品或所属用户。
+- 数量变化按新旧数量差额调整产品库存，库存不足返回 `409`。
 
-**失败响应（库存不足）**
-```json
-{
-  "code": 409,
-  "message": "产品库存不足",
-  "data": null
-}
-```
+#### 状态变更请求
 
-#### 2.4.5 删除订单
-- **接口**：`DELETE /orders/{id}`
-- **描述**：物理删除订单，仅“待处理”或“已取消”状态可删除；删除待处理订单会回补产品可用库存，删除已取消订单不重复回补。普通用户需归属校验，管理员可删除任意用户符合状态规则的订单。
-- **认证**：需携带 token。
-
-**路径参数**
-| 字段 | 类型 | 说明   |
-| ---- | ---- | ------ |
-| id   | long | 订单ID |
-
-**成功响应**
-```json
-{
-  "code": 200,
-  "message": "订单删除成功",
-  "data": null
-}
-```
-
-**失败响应（已完成订单不可删）**
-```json
-{
-  "code": 409,
-  "message": "已完成订单不可删除",
-  "data": null
-}
-```
-
-#### 2.4.6 变更订单状态
-- **接口**：`PATCH /orders/{id}/status`
-- **描述**：将订单状态变更为“已完成(1)”或“已取消(2)”。仅待处理状态可变更；变更为已取消会回补产品可用库存，变更为已完成保持库存扣减结果。普通用户需归属校验，管理员可处理任意用户待处理订单。
-- **认证**：需携带 token。
-
-**路径参数**
-| 字段 | 类型 | 说明   |
-| ---- | ---- | ------ |
-| id   | long | 订单ID |
-
-**请求参数（Body JSON）**
-| 字段   | 类型 | 必填 | 说明                           |
-| ------ | ---- | ---- | ------------------------------ |
-| status | int  | 是   | 目标状态值：1-已完成，2-已取消 |
-
-**请求示例**
 ```json
 {
   "status": 1
 }
 ```
 
-**成功响应**
+规则：
+
+- 仅待处理订单可变更状态。
+- 目标状态仅支持 `1` 已完成或 `2` 已取消。
+- 变更为已取消会回补产品库存。
+- 变更为已完成保持库存扣减结果。
+- 管理员可处理任意用户待处理订单。
+
+## 3. 当前分页响应
+
+分页接口返回：
+
 ```json
 {
-  "code": 200,
-  "message": "订单状态已更新为已完成",
-  "data": null
+  "records": [],
+  "total": 0,
+  "size": 10,
+  "current": 1,
+  "pages": 0
 }
 ```
 
-**失败响应（无效状态值）**
-```json
-{
-  "code": 400,
-  "message": "无效的状态值，仅支持1(已完成)和2(已取消)",
-  "data": null
-}
-```
+## 4. 当前错误场景
 
-**失败响应（已完成或已取消订单不可再次变更）**
-```json
-{
-  "code": 409,
-  "message": "当前订单状态不可变更，仅待处理订单可操作",
-  "data": null
-}
-```
+| code | 常见场景 |
+| --- | --- |
+| 400 | 参数校验失败、状态值非法 |
+| 401 | 未登录、token 过期、token 无效、用户名或密码错误 |
+| 403 | 订单不属于当前用户、非管理员访问管理员接口、用户已禁用 |
+| 404 | 订单不存在、产品不存在或用户不存在 |
+| 409 | 订单状态不允许、产品库存不足、产品已被订单引用、用户名重复、自我禁用或自我降权 |
 
----
+前端应统一拦截 `401` 并跳转登录页；其他错误根据 `message` 展示。
 
-## 3. 全局错误码汇总
+## 5. V2.0 目标接口规划
 
-| code | 常见场景                                       |
-| ---- | ---------------------------------------------- |
-| 400  | 参数校验失败、状态值非法                       |
-| 401  | 未登录、token过期、token无效、用户名或密码错误 |
-| 403  | 订单不属于当前用户；非管理员访问管理员接口 |
-| 404  | 订单不存在、产品不存在或用户不存在             |
-| 409  | 订单状态不允许当前操作；产品已被订单引用、用户名重复、自我禁用或自我降权 |
-| 500  | 服务器内部错误（数据库异常等）                 |
+下表为客户中心目标接口规划，尚未实现。
 
-> 前端应统一拦截 `code: 401` 自动跳转登录页；其他错误均根据 `message` 给予用户友好提示。
+### 5.1 客户与地址
 
----
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/customers` | 客户分页查询 |
+| POST | `/customers` | 新增客户 |
+| GET | `/customers/{id}` | 客户详情 |
+| PUT | `/customers/{id}` | 修改客户 |
+| PATCH | `/customers/{id}/owner` | 分配或转移客户负责人 |
+| GET | `/customers/{id}/addresses` | 查询客户地址 |
+| POST | `/customers/{id}/addresses` | 新增客户地址 |
+| PUT | `/customers/{id}/addresses/{addressId}` | 修改客户地址 |
+| PATCH | `/customers/{id}/addresses/{addressId}/default` | 设置默认地址 |
 
-## 4. 接口测试环境
+### 5.2 商品与库存
 
-- **本地开发**：`http://localhost:8080`
-- **API 调试工具**：Hoppscotch 或 Postman，导入本接口文档即可开始调试。
-- **认证 Token 使用**：登录接口返回 `token` 后，在后续请求 Header 中加入 `satoken: {token}` 或 `Authorization: Bearer {token}`（具体实现按 Sa-Token 配置）。
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/products` | 查询可售商品 |
+| GET | `/admin/products` | 管理员商品分页查询 |
+| POST | `/admin/products` | 新增商品 |
+| PUT | `/admin/products/{id}` | 修改商品 |
+| PATCH | `/admin/products/{id}/status` | 上架、下架或停用商品 |
+| GET | `/inventory` | 库存分页查询 |
+| POST | `/inventory/inbound` | 入库 |
+| POST | `/inventory/adjustments` | 库存调整 |
+| GET | `/inventory/flows` | 库存流水查询 |
+
+### 5.3 订单
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/orders` | 订单分页查询 |
+| POST | `/orders` | 创建订单，包含客户、地址、明细、优惠 |
+| GET | `/orders/{id}` | 订单详情和追溯摘要 |
+| PUT | `/orders/{id}` | 修改待确认订单核心信息 |
+| POST | `/orders/{id}/submit-approval` | 提交审批 |
+| POST | `/orders/{id}/confirm` | 确认订单并占用库存 |
+| POST | `/orders/{id}/cancel` | 取消订单并释放库存 |
+| POST | `/orders/{id}/complete` | 标记业务完成 |
+| POST | `/orders/{id}/close` | 关闭订单 |
+
+### 5.4 审批
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/approvals` | 审批列表 |
+| GET | `/approvals/{id}` | 审批详情 |
+| POST | `/approvals/{id}/approve` | 审批通过 |
+| POST | `/approvals/{id}/reject` | 审批拒绝 |
+| GET | `/approval-configs` | 审批配置 |
+| PUT | `/approval-configs/{type}` | 修改审批配置 |
+
+### 5.5 财务
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/orders/{id}/payments` | 登记收款 |
+| GET | `/orders/{id}/payments` | 查询订单收款记录 |
+| POST | `/orders/{id}/refunds` | 登记退款 |
+| GET | `/orders/{id}/refunds` | 查询订单退款记录 |
+| GET | `/receivables` | 应收款查询 |
+| POST | `/orders/{id}/amount-adjustments` | 申请售后金额调整 |
+
+### 5.6 出库、交付与售后
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/shipments/todo` | 待出库列表 |
+| POST | `/orders/{id}/shipments` | 创建出库记录 |
+| PATCH | `/shipments/{id}/delivery-status` | 更新交付状态 |
+| POST | `/orders/{id}/returns` | 创建退货单 |
+| GET | `/returns` | 退货单列表 |
+| POST | `/returns/{id}/inbound` | 退货入库 |
+
+### 5.7 日志与报表
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/operation-logs` | 操作日志查询 |
+| GET | `/orders/{id}/trace` | 订单全链路追溯 |
+| GET | `/reports/customer-orders` | 客户订单统计 |
+| GET | `/reports/receivables` | 客户欠款统计 |
+| GET | `/reports/product-sales` | 商品销售统计 |
+| GET | `/reports/inventory` | 库存统计 |
+| GET | `/reports/payments` | 收款统计 |
+| GET | `/reports/refunds` | 退款统计 |
+| GET | `/reports/profit` | 利润统计 |
+
+## 6. V2.0 接口设计原则
+
+- 所有金额、折扣、库存和状态变化由后端计算和校验。
+- 成本价、利润等敏感字段在后端按权限返回或脱敏。
+- 所有写操作必须记录操作人和操作时间；关键操作写审计日志。
+- 订单确认、库存占用、出库扣减、取消释放、退货入库需保证事务一致性。
+- 支付、退款、库存流水和审批记录独立保存，不覆盖历史数据。
 
 ---
 
 **文档审批**
-| 角色     | 签字 | 日期 |
-| -------- | ---- | ---- |
-| 后端开发 |      |      |
-| 前端开发 |      |      |
-| 测试负责 |      |      |
+
+| 角色 | 签字 | 日期 |
+| --- | --- | --- |
+| 后端开发 | | |
+| 前端开发 | | |
+| 测试负责 | | |
