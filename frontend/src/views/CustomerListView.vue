@@ -82,15 +82,27 @@ const customerDialogMode = ref<'create' | 'edit'>('create')
 const editingCustomer = ref<CustomerRecord | null>(null)
 const customerSubmitting = ref(false)
 
-const customerForm = reactive({
+interface CustomerForm {
+  name: string
+  contactName: string
+  contactPhone: string
+  level: string
+  source: string
+  region: string
+  ownerUserId?: number
+  status: CustomerStatus
+  remark: string
+}
+
+const customerForm = reactive<CustomerForm>({
   name: '',
   contactName: '',
   contactPhone: '',
   level: '',
   source: '',
   region: '',
-  ownerUserId: undefined as number | undefined,
-  status: 'ACTIVE' as CustomerStatus,
+  ownerUserId: undefined,
+  status: 'ACTIVE',
   remark: '',
 })
 
@@ -103,8 +115,14 @@ const customerFieldError = reactive({
 const ownerDialogVisible = ref(false)
 const ownerSubmitting = ref(false)
 const ownerTarget = ref<CustomerRecord | null>(null)
-const ownerForm = reactive({
-  ownerUserId: undefined as number | undefined,
+
+interface OwnerForm {
+  ownerUserId?: number
+  remark: string
+}
+
+const ownerForm = reactive<OwnerForm>({
+  ownerUserId: undefined,
   remark: '',
 })
 
@@ -137,8 +155,12 @@ const ownerOptions = computed(() =>
   }))
 )
 
-const customerDialogTitle = computed(() => (customerDialogMode.value === 'create' ? '新增客户' : '编辑客户'))
-const addressDialogTitle = computed(() => (addressDialogMode.value === 'create' ? '新增地址' : '编辑地址'))
+const customerDialogTitle = computed(() =>
+  customerDialogMode.value === 'create' ? '新增客户' : '编辑客户'
+)
+const addressDialogTitle = computed(() =>
+  addressDialogMode.value === 'create' ? '新增地址' : '编辑地址'
+)
 
 function updateRefreshTime() {
   const now = new Date()
@@ -461,7 +483,11 @@ async function submitAddress() {
       await createCustomerAddress(activeDetail.value.id, buildAddressPayload())
       MessagePlugin.success('地址创建成功')
     } else if (editingAddress.value) {
-      await updateCustomerAddress(activeDetail.value.id, editingAddress.value.id, buildAddressPayload())
+      await updateCustomerAddress(
+        activeDetail.value.id,
+        editingAddress.value.id,
+        buildAddressPayload()
+      )
       MessagePlugin.success('地址更新成功')
     }
     addressDialogVisible.value = false
@@ -573,7 +599,13 @@ onMounted(() => {
 
         <label class="filter-field" for="customer-region">
           <span>地区</span>
-          <t-input id="customer-region" v-model="searchRegion" clearable placeholder="省市或区域" @enter="onSearch" />
+          <t-input
+            id="customer-region"
+            v-model="searchRegion"
+            clearable
+            placeholder="省市或区域"
+            @enter="onSearch"
+          />
         </label>
 
         <div class="filter-actions">
@@ -659,7 +691,12 @@ onMounted(() => {
                       <template #icon><EditIcon /></template>
                       编辑
                     </t-button>
-                    <t-button v-if="admin" variant="text" size="small" @click="openOwnerDialog(customer)">
+                    <t-button
+                      v-if="admin"
+                      variant="text"
+                      size="small"
+                      @click="openOwnerDialog(customer)"
+                    >
                       <template #icon><UserArrowRightIcon /></template>
                       负责人
                     </t-button>
@@ -673,7 +710,9 @@ onMounted(() => {
             <article v-for="customer in customerRows" :key="customer.id" class="mobile-card">
               <div class="mobile-card__head">
                 <span class="number-text">{{ customer.customerNo }}</span>
-                <t-tag :theme="statusTheme(customer.status)" variant="light">{{ customer.statusText }}</t-tag>
+                <t-tag :theme="statusTheme(customer.status)" variant="light">{{
+                  customer.statusText
+                }}</t-tag>
               </div>
               <strong>{{ customer.name }}</strong>
               <div class="mobile-card__meta">
@@ -683,8 +722,16 @@ onMounted(() => {
               <p>{{ customer.region || '未记录地区' }} · {{ customer.level || '普通' }}</p>
               <div class="mobile-card__actions">
                 <t-button variant="text" size="small" @click="openDetail(customer)">查看</t-button>
-                <t-button variant="text" size="small" @click="openEditCustomer(customer)">编辑</t-button>
-                <t-button v-if="admin" variant="text" size="small" @click="openOwnerDialog(customer)">负责人</t-button>
+                <t-button variant="text" size="small" @click="openEditCustomer(customer)"
+                  >编辑</t-button
+                >
+                <t-button
+                  v-if="admin"
+                  variant="text"
+                  size="small"
+                  @click="openOwnerDialog(customer)"
+                  >负责人</t-button
+                >
               </div>
             </article>
           </div>
@@ -703,7 +750,13 @@ onMounted(() => {
       </div>
     </div>
 
-    <t-drawer v-model:visible="detailVisible" attach="body" size="720px" header="客户详情" destroy-on-close>
+    <t-drawer
+      v-model:visible="detailVisible"
+      attach="body"
+      size="720px"
+      header="客户详情"
+      destroy-on-close
+    >
       <div v-if="detailLoading" class="drawer-loading">
         <t-skeleton theme="paragraph" />
         <t-skeleton theme="paragraph" />
@@ -716,7 +769,9 @@ onMounted(() => {
             <h2>{{ activeDetail.name }}</h2>
             <span>{{ activeDetail.contactName }} / {{ activeDetail.contactPhone }}</span>
           </div>
-          <t-tag :theme="statusTheme(activeDetail.status)" variant="light">{{ activeDetail.statusText }}</t-tag>
+          <t-tag :theme="statusTheme(activeDetail.status)" variant="light">{{
+            activeDetail.statusText
+          }}</t-tag>
         </div>
 
         <div class="detail-actions">
@@ -772,18 +827,30 @@ onMounted(() => {
           </div>
 
           <div v-else class="address-list">
-            <article v-for="address in activeDetail.addresses" :key="address.id" class="address-item">
+            <article
+              v-for="address in activeDetail.addresses"
+              :key="address.id"
+              class="address-item"
+            >
               <div>
                 <div class="address-title">
                   <strong>{{ address.receiverName }}</strong>
                   <span>{{ address.receiverPhone }}</span>
                   <t-tag v-if="address.defaultFlag" theme="success" variant="light">默认</t-tag>
                 </div>
-                <p>{{ [address.province, address.city, address.district, address.detailAddress].filter(Boolean).join(' ') }}</p>
+                <p>
+                  {{
+                    [address.province, address.city, address.district, address.detailAddress]
+                      .filter(Boolean)
+                      .join(' ')
+                  }}
+                </p>
                 <small v-if="address.remark">{{ address.remark }}</small>
               </div>
               <div class="address-actions">
-                <t-button variant="text" size="small" @click="openEditAddress(address)">编辑</t-button>
+                <t-button variant="text" size="small" @click="openEditAddress(address)"
+                  >编辑</t-button
+                >
                 <t-button
                   v-if="!address.defaultFlag"
                   variant="text"
@@ -817,7 +884,9 @@ onMounted(() => {
                 <span>到</span>
                 {{ log.toOwnerUsername }}
               </p>
-              <small>{{ formatDateTime(log.createTime) }} · 操作人 {{ log.operatorUsername }}</small>
+              <small
+                >{{ formatDateTime(log.createTime) }} · 操作人 {{ log.operatorUsername }}</small
+              >
               <small v-if="log.remark">{{ log.remark }}</small>
             </li>
           </ol>
@@ -837,43 +906,82 @@ onMounted(() => {
         <div class="form-row">
           <div class="form-field">
             <label class="field-label" for="customer-name">客户名称</label>
-            <t-input id="customer-name" v-model="customerForm.name" :maxlength="100" placeholder="请输入客户名称" />
+            <t-input
+              id="customer-name"
+              v-model="customerForm.name"
+              :maxlength="100"
+              placeholder="请输入客户名称"
+            />
             <p v-if="customerFieldError.name" class="field-error">{{ customerFieldError.name }}</p>
           </div>
           <div class="form-field">
             <label class="field-label" for="customer-status-form">状态</label>
-            <t-select id="customer-status-form" v-model="customerForm.status" :options="statusOptions" />
+            <t-select
+              id="customer-status-form"
+              v-model="customerForm.status"
+              :options="statusOptions"
+            />
           </div>
         </div>
 
         <div class="form-row">
           <div class="form-field">
             <label class="field-label" for="customer-contact">联系人</label>
-            <t-input id="customer-contact" v-model="customerForm.contactName" :maxlength="50" placeholder="请输入联系人" />
-            <p v-if="customerFieldError.contactName" class="field-error">{{ customerFieldError.contactName }}</p>
+            <t-input
+              id="customer-contact"
+              v-model="customerForm.contactName"
+              :maxlength="50"
+              placeholder="请输入联系人"
+            />
+            <p v-if="customerFieldError.contactName" class="field-error">
+              {{ customerFieldError.contactName }}
+            </p>
           </div>
           <div class="form-field">
             <label class="field-label" for="customer-phone">联系电话</label>
-            <t-input id="customer-phone" v-model="customerForm.contactPhone" :maxlength="30" placeholder="请输入联系电话" />
-            <p v-if="customerFieldError.contactPhone" class="field-error">{{ customerFieldError.contactPhone }}</p>
+            <t-input
+              id="customer-phone"
+              v-model="customerForm.contactPhone"
+              :maxlength="30"
+              placeholder="请输入联系电话"
+            />
+            <p v-if="customerFieldError.contactPhone" class="field-error">
+              {{ customerFieldError.contactPhone }}
+            </p>
           </div>
         </div>
 
         <div class="form-row">
           <div class="form-field">
             <label class="field-label" for="customer-level-form">等级</label>
-            <t-select id="customer-level-form" v-model="customerForm.level" clearable :options="levelOptions" placeholder="请选择等级" />
+            <t-select
+              id="customer-level-form"
+              v-model="customerForm.level"
+              clearable
+              :options="levelOptions"
+              placeholder="请选择等级"
+            />
           </div>
           <div class="form-field">
             <label class="field-label" for="customer-source">来源</label>
-            <t-input id="customer-source" v-model="customerForm.source" :maxlength="50" placeholder="线索、展会、转介绍等" />
+            <t-input
+              id="customer-source"
+              v-model="customerForm.source"
+              :maxlength="50"
+              placeholder="线索、展会、转介绍等"
+            />
           </div>
         </div>
 
         <div class="form-row">
           <div class="form-field">
             <label class="field-label" for="customer-region-form">地区</label>
-            <t-input id="customer-region-form" v-model="customerForm.region" :maxlength="100" placeholder="省市或业务区域" />
+            <t-input
+              id="customer-region-form"
+              v-model="customerForm.region"
+              :maxlength="100"
+              placeholder="省市或业务区域"
+            />
           </div>
           <div v-if="admin" class="form-field">
             <label class="field-label" for="customer-owner-form">负责人</label>
@@ -965,35 +1073,71 @@ onMounted(() => {
         <div class="form-row">
           <div class="form-field">
             <label class="field-label" for="address-receiver">收货人</label>
-            <t-input id="address-receiver" v-model="addressForm.receiverName" :maxlength="50" placeholder="请输入收货人" />
-            <p v-if="addressFieldError.receiverName" class="field-error">{{ addressFieldError.receiverName }}</p>
+            <t-input
+              id="address-receiver"
+              v-model="addressForm.receiverName"
+              :maxlength="50"
+              placeholder="请输入收货人"
+            />
+            <p v-if="addressFieldError.receiverName" class="field-error">
+              {{ addressFieldError.receiverName }}
+            </p>
           </div>
           <div class="form-field">
             <label class="field-label" for="address-phone">收货电话</label>
-            <t-input id="address-phone" v-model="addressForm.receiverPhone" :maxlength="30" placeholder="请输入收货电话" />
-            <p v-if="addressFieldError.receiverPhone" class="field-error">{{ addressFieldError.receiverPhone }}</p>
+            <t-input
+              id="address-phone"
+              v-model="addressForm.receiverPhone"
+              :maxlength="30"
+              placeholder="请输入收货电话"
+            />
+            <p v-if="addressFieldError.receiverPhone" class="field-error">
+              {{ addressFieldError.receiverPhone }}
+            </p>
           </div>
         </div>
 
         <div class="form-row form-row--thirds">
           <div class="form-field">
             <label class="field-label" for="address-province">省份</label>
-            <t-input id="address-province" v-model="addressForm.province" :maxlength="50" placeholder="省份" />
+            <t-input
+              id="address-province"
+              v-model="addressForm.province"
+              :maxlength="50"
+              placeholder="省份"
+            />
           </div>
           <div class="form-field">
             <label class="field-label" for="address-city">城市</label>
-            <t-input id="address-city" v-model="addressForm.city" :maxlength="50" placeholder="城市" />
+            <t-input
+              id="address-city"
+              v-model="addressForm.city"
+              :maxlength="50"
+              placeholder="城市"
+            />
           </div>
           <div class="form-field">
             <label class="field-label" for="address-district">区县</label>
-            <t-input id="address-district" v-model="addressForm.district" :maxlength="50" placeholder="区县" />
+            <t-input
+              id="address-district"
+              v-model="addressForm.district"
+              :maxlength="50"
+              placeholder="区县"
+            />
           </div>
         </div>
 
         <div class="form-field">
           <label class="field-label" for="address-detail">详细地址</label>
-          <t-input id="address-detail" v-model="addressForm.detailAddress" :maxlength="255" placeholder="街道、门牌号、楼层等" />
-          <p v-if="addressFieldError.detailAddress" class="field-error">{{ addressFieldError.detailAddress }}</p>
+          <t-input
+            id="address-detail"
+            v-model="addressForm.detailAddress"
+            :maxlength="255"
+            placeholder="街道、门牌号、楼层等"
+          />
+          <p v-if="addressFieldError.detailAddress" class="field-error">
+            {{ addressFieldError.detailAddress }}
+          </p>
         </div>
 
         <div class="form-field">
@@ -1032,8 +1176,14 @@ onMounted(() => {
 }
 
 @keyframes page-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .page-toolbar {

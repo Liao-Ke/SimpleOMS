@@ -10,8 +10,18 @@ import {
   SearchIcon,
   ViewListIcon,
 } from 'tdesign-icons-vue-next'
-import { adjustInventory, inboundInventory, listInventory, listInventoryFlows } from '@/api/inventory'
-import type { InventoryFlowRecord, InventoryFlowType, InventoryRecord, PageResult } from '@/api/types'
+import {
+  adjustInventory,
+  inboundInventory,
+  listInventory,
+  listInventoryFlows,
+} from '@/api/inventory'
+import type {
+  InventoryFlowRecord,
+  InventoryFlowType,
+  InventoryRecord,
+  PageResult,
+} from '@/api/types'
 import { formatDateTime } from '@/utils/format'
 
 type ViewMode = 'inventory' | 'flows'
@@ -81,7 +91,9 @@ const flowTypeOptions: Array<{ label: string; value: InventoryFlowType | '' }> =
   { label: '退货入库', value: 'RETURN_INBOUND' },
 ]
 
-const inventoryRows = computed(() => (Array.isArray(inventoryState.records) ? inventoryState.records : []))
+const inventoryRows = computed(() =>
+  Array.isArray(inventoryState.records) ? inventoryState.records : []
+)
 const flowRows = computed(() => (Array.isArray(flowState.records) ? flowState.records : []))
 const selectedInventory = computed(() =>
   inventoryRows.value.find((item) => item.productId === operationForm.productId)
@@ -100,7 +112,7 @@ const inventorySummary = computed(() => {
   )
 })
 
-const operationTitle = computed(() => operationMode.value === 'inbound' ? '商品入库' : '库存调整')
+const operationTitle = computed(() => (operationMode.value === 'inbound' ? '商品入库' : '库存调整'))
 
 function updateRefreshTime(target: 'inventory' | 'flows') {
   const now = new Date()
@@ -328,7 +340,11 @@ onMounted(() => {
       </div>
 
       <div class="toolbar-actions">
-        <t-button variant="outline" :loading="inventoryLoading || flowLoading" @click="refreshCurrentView">
+        <t-button
+          variant="outline"
+          :loading="inventoryLoading || flowLoading"
+          @click="refreshCurrentView"
+        >
           <template #icon><RefreshIcon /></template>
           刷新
         </t-button>
@@ -409,7 +425,10 @@ onMounted(() => {
           </span>
         </div>
 
-        <div class="table-region" :class="{ 'table-region--loading': inventoryLoading && inventoryInitialLoaded }">
+        <div
+          class="table-region"
+          :class="{ 'table-region--loading': inventoryLoading && inventoryInitialLoaded }"
+        >
           <div v-if="!inventoryInitialLoaded && inventoryLoading" class="table-skeleton">
             <t-skeleton v-for="item in 6" :key="item" theme="paragraph" />
           </div>
@@ -418,7 +437,9 @@ onMounted(() => {
             <ViewListIcon class="empty-icon" />
             <strong>库存列表加载失败</strong>
             <p>{{ inventoryError }}</p>
-            <t-button theme="primary" @click="fetchInventory({ keepPage: true })">重新加载</t-button>
+            <t-button theme="primary" @click="fetchInventory({ keepPage: true })"
+              >重新加载</t-button
+            >
           </div>
 
           <div v-else-if="!inventoryRows.length" class="empty-state">
@@ -447,8 +468,12 @@ onMounted(() => {
                     <td>
                       <div class="cell-main">
                         <strong>{{ item.productName }}</strong>
-                        <span class="number-text">{{ item.productNo || `#${item.productId}` }}</span>
-                        <small>{{ [item.category, item.spec, item.unit].filter(Boolean).join(' / ') || '-' }}</small>
+                        <span class="number-text">{{
+                          item.productNo || `#${item.productId}`
+                        }}</span>
+                        <small>{{
+                          [item.category, item.spec, item.unit].filter(Boolean).join(' / ') || '-'
+                        }}</small>
                       </div>
                     </td>
                     <td>
@@ -474,7 +499,12 @@ onMounted(() => {
                         <template #icon><AddIcon /></template>
                         入库
                       </t-button>
-                      <t-button variant="text" theme="warning" size="small" @click="openOperation('adjust', item)">
+                      <t-button
+                        variant="text"
+                        theme="warning"
+                        size="small"
+                        @click="openOperation('adjust', item)"
+                      >
                         <template #icon><AdjustmentIcon /></template>
                         调整
                       </t-button>
@@ -496,17 +526,33 @@ onMounted(() => {
                   </t-tag>
                 </div>
                 <div class="mobile-card__stock">
-                  <span>实际 <b class="number-text">{{ item.actualStock }}</b></span>
-                  <span>占用 <b class="number-text">{{ item.occupiedStock }}</b></span>
-                  <span>可用 <b class="number-text">{{ item.availableStock }}</b></span>
+                  <span
+                    >实际 <b class="number-text">{{ item.actualStock }}</b></span
+                  >
+                  <span
+                    >占用 <b class="number-text">{{ item.occupiedStock }}</b></span
+                  >
+                  <span
+                    >可用 <b class="number-text">{{ item.availableStock }}</b></span
+                  >
                 </div>
                 <div class="mobile-card__meta">
-                  <span>{{ [item.category, item.spec, item.unit].filter(Boolean).join(' / ') || '-' }}</span>
+                  <span>{{
+                    [item.category, item.spec, item.unit].filter(Boolean).join(' / ') || '-'
+                  }}</span>
                   <span class="number-text">{{ formatDateTime(item.updateTime) }}</span>
                 </div>
                 <div class="mobile-card__actions">
-                  <t-button variant="text" size="small" @click="openOperation('inbound', item)">入库</t-button>
-                  <t-button variant="text" theme="warning" size="small" @click="openOperation('adjust', item)">调整</t-button>
+                  <t-button variant="text" size="small" @click="openOperation('inbound', item)"
+                    >入库</t-button
+                  >
+                  <t-button
+                    variant="text"
+                    theme="warning"
+                    size="small"
+                    @click="openOperation('adjust', item)"
+                    >调整</t-button
+                  >
                 </div>
               </article>
             </div>
@@ -569,7 +615,10 @@ onMounted(() => {
           </span>
         </div>
 
-        <div class="table-region" :class="{ 'table-region--loading': flowLoading && flowInitialLoaded }">
+        <div
+          class="table-region"
+          :class="{ 'table-region--loading': flowLoading && flowInitialLoaded }"
+        >
           <div v-if="!flowInitialLoaded && flowLoading" class="table-skeleton">
             <t-skeleton v-for="item in 6" :key="item" theme="paragraph" />
           </div>
@@ -615,7 +664,9 @@ onMounted(() => {
                     <td>
                       <div class="cell-main">
                         <strong>{{ flow.productNameSnapshot }}</strong>
-                        <span class="number-text">{{ flow.productNoSnapshot || `#${flow.productId}` }}</span>
+                        <span class="number-text">{{
+                          flow.productNoSnapshot || `#${flow.productId}`
+                        }}</span>
                       </div>
                     </td>
                     <td>
@@ -626,20 +677,32 @@ onMounted(() => {
                     </td>
                     <td class="align-right">
                       <div class="stock-change">
-                        <span class="number-text">{{ flow.beforeActualStock }} → {{ flow.afterActualStock }}</span>
-                        <b :class="changeClass(flow.changeActualStock)">{{ formatChange(flow.changeActualStock) }}</b>
+                        <span class="number-text"
+                          >{{ flow.beforeActualStock }} → {{ flow.afterActualStock }}</span
+                        >
+                        <b :class="changeClass(flow.changeActualStock)">{{
+                          formatChange(flow.changeActualStock)
+                        }}</b>
                       </div>
                     </td>
                     <td class="align-right">
                       <div class="stock-change">
-                        <span class="number-text">{{ flow.beforeOccupiedStock }} → {{ flow.afterOccupiedStock }}</span>
-                        <b :class="changeClass(flow.changeOccupiedStock)">{{ formatChange(flow.changeOccupiedStock) }}</b>
+                        <span class="number-text"
+                          >{{ flow.beforeOccupiedStock }} → {{ flow.afterOccupiedStock }}</span
+                        >
+                        <b :class="changeClass(flow.changeOccupiedStock)">{{
+                          formatChange(flow.changeOccupiedStock)
+                        }}</b>
                       </div>
                     </td>
                     <td class="align-right">
                       <div class="stock-change">
-                        <span class="number-text">{{ flow.beforeAvailableStock }} → {{ flow.afterAvailableStock }}</span>
-                        <b :class="changeClass(flow.changeAvailableStock)">{{ formatChange(flow.changeAvailableStock) }}</b>
+                        <span class="number-text"
+                          >{{ flow.beforeAvailableStock }} → {{ flow.afterAvailableStock }}</span
+                        >
+                        <b :class="changeClass(flow.changeAvailableStock)">{{
+                          formatChange(flow.changeAvailableStock)
+                        }}</b>
                       </div>
                     </td>
                     <td>{{ flow.operatorUsernameSnapshot || '-' }}</td>
@@ -661,9 +724,24 @@ onMounted(() => {
                   </t-tag>
                 </div>
                 <div class="mobile-card__stock">
-                  <span>实际 <b :class="changeClass(flow.changeActualStock)">{{ formatChange(flow.changeActualStock) }}</b></span>
-                  <span>占用 <b :class="changeClass(flow.changeOccupiedStock)">{{ formatChange(flow.changeOccupiedStock) }}</b></span>
-                  <span>可用 <b :class="changeClass(flow.changeAvailableStock)">{{ formatChange(flow.changeAvailableStock) }}</b></span>
+                  <span
+                    >实际
+                    <b :class="changeClass(flow.changeActualStock)">{{
+                      formatChange(flow.changeActualStock)
+                    }}</b></span
+                  >
+                  <span
+                    >占用
+                    <b :class="changeClass(flow.changeOccupiedStock)">{{
+                      formatChange(flow.changeOccupiedStock)
+                    }}</b></span
+                  >
+                  <span
+                    >可用
+                    <b :class="changeClass(flow.changeAvailableStock)">{{
+                      formatChange(flow.changeAvailableStock)
+                    }}</b></span
+                  >
                 </div>
                 <div class="mobile-card__meta">
                   <span class="number-text">{{ flow.orderNoSnapshot || '-' }}</span>
@@ -717,9 +795,15 @@ onMounted(() => {
         </div>
 
         <div v-if="selectedInventory" class="stock-preview">
-          <span>实际 <b class="number-text">{{ selectedInventory.actualStock }}</b></span>
-          <span>占用 <b class="number-text">{{ selectedInventory.occupiedStock }}</b></span>
-          <span>可用 <b class="number-text">{{ selectedInventory.availableStock }}</b></span>
+          <span
+            >实际 <b class="number-text">{{ selectedInventory.actualStock }}</b></span
+          >
+          <span
+            >占用 <b class="number-text">{{ selectedInventory.occupiedStock }}</b></span
+          >
+          <span
+            >可用 <b class="number-text">{{ selectedInventory.availableStock }}</b></span
+          >
         </div>
 
         <div v-if="operationMode === 'inbound'" class="form-field">
@@ -743,7 +827,9 @@ onMounted(() => {
             :decimal-places="0"
             theme="row"
           />
-          <p v-if="operationError.actualStock" class="field-error">{{ operationError.actualStock }}</p>
+          <p v-if="operationError.actualStock" class="field-error">
+            {{ operationError.actualStock }}
+          </p>
         </div>
 
         <div class="form-field">
@@ -777,8 +863,14 @@ onMounted(() => {
 }
 
 @keyframes page-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .page-toolbar {

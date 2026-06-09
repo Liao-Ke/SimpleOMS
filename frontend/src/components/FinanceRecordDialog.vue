@@ -18,10 +18,12 @@ const emit = defineEmits<{
   submit: [payload: FinanceRecordPayload]
 }>()
 
-const paymentMethodOptions = ['现金', '银行转账', '微信', '支付宝', '对公账户', '其他'].map((value) => ({
-  label: value,
-  value,
-}))
+const paymentMethodOptions = ['现金', '银行转账', '微信', '支付宝', '对公账户', '其他'].map(
+  (value) => ({
+    label: value,
+    value,
+  })
+)
 
 const form = reactive({
   amount: 0,
@@ -46,7 +48,9 @@ const dialogTitle = computed(() => (isRefund.value ? '退款登记' : '收款登
 const amountLabel = computed(() => (isRefund.value ? '退款金额' : '收款金额'))
 const methodLabel = computed(() => (isRefund.value ? '退款方式' : '收款方式'))
 const recordNoLabel = computed(() => (isRefund.value ? '退款流水号' : '收款流水号'))
-const recordNoPlaceholder = computed(() => (isRefund.value ? '输入退款渠道流水号' : '输入收款渠道流水号'))
+const recordNoPlaceholder = computed(() =>
+  isRefund.value ? '输入退款渠道流水号' : '输入收款渠道流水号'
+)
 const amountHelpText = computed(() => {
   if (!props.order) return ''
   if (isRefund.value) return `当前可退 ${formatMoney(props.order.netReceivedAmount ?? 0)}`
@@ -131,7 +135,13 @@ function submitForm() {
 }
 
 watch(
-  () => [props.visible, props.mode, props.order?.id, props.order?.unpaidAmount, props.order?.netReceivedAmount],
+  () => [
+    props.visible,
+    props.mode,
+    props.order?.id,
+    props.order?.unpaidAmount,
+    props.order?.netReceivedAmount,
+  ],
   () => {
     if (props.visible) {
       resetForm()
@@ -182,7 +192,9 @@ watch(
           theme="row"
           align="right"
         />
-        <p class="field-help" :class="{ 'field-error': error.amount }">{{ error.amount || amountHelpText }}</p>
+        <p class="field-help" :class="{ 'field-error': error.amount }">
+          {{ error.amount || amountHelpText }}
+        </p>
       </div>
 
       <div class="form-field">
@@ -233,7 +245,9 @@ watch(
       </div>
 
       <div class="dialog-actions">
-        <t-button variant="outline" :disabled="props.submitting" @click="dialogVisible = false">取消</t-button>
+        <t-button variant="outline" :disabled="props.submitting" @click="dialogVisible = false"
+          >取消</t-button
+        >
         <t-button theme="primary" type="submit" :loading="props.submitting">
           {{ isRefund ? '保存退款' : '保存收款' }}
         </t-button>

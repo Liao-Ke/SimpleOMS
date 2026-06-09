@@ -39,28 +39,32 @@ const orderItems = computed<OrderItemRecord[]>(() => {
     return props.order.items
   }
 
-  return [{
-    productId: props.order.productId,
-    productName: props.order.productName,
-    productNoSnapshot: props.order.productNoSnapshot,
-    productNameSnapshot: props.order.productNameSnapshot,
-    productSpecSnapshot: props.order.productSpecSnapshot,
-    productUnitSnapshot: props.order.productUnitSnapshot,
-    unitPrice: props.order.unitPrice,
-    costPriceSnapshot: props.order.costPriceSnapshot,
-    profitAmount: props.order.profitAmount,
-    quantity: props.order.quantity,
-    discount: 1,
-    originalAmount: props.order.originalAmount ?? props.order.totalAmount,
-    productDiscountAmount: props.order.productDiscountAmount ?? 0,
-    orderDiscountAmount: props.order.orderDiscountAmount ?? 0,
-    lineAmount: props.order.totalAmount,
-    shippedQuantity: 0,
-    returnedQuantity: 0,
-  }]
+  return [
+    {
+      productId: props.order.productId,
+      productName: props.order.productName,
+      productNoSnapshot: props.order.productNoSnapshot,
+      productNameSnapshot: props.order.productNameSnapshot,
+      productSpecSnapshot: props.order.productSpecSnapshot,
+      productUnitSnapshot: props.order.productUnitSnapshot,
+      unitPrice: props.order.unitPrice,
+      costPriceSnapshot: props.order.costPriceSnapshot,
+      profitAmount: props.order.profitAmount,
+      quantity: props.order.quantity,
+      discount: 1,
+      originalAmount: props.order.originalAmount ?? props.order.totalAmount,
+      productDiscountAmount: props.order.productDiscountAmount ?? 0,
+      orderDiscountAmount: props.order.orderDiscountAmount ?? 0,
+      lineAmount: props.order.totalAmount,
+      shippedQuantity: 0,
+      returnedQuantity: 0,
+    },
+  ]
 })
 
-const canApproveOrder = computed(() => props.showApprovalActions && props.order?.status === 0 && props.order.approvalStatus === 1)
+const canApproveOrder = computed(
+  () => props.showApprovalActions && props.order?.status === 0 && props.order.approvalStatus === 1
+)
 const canDeleteOrder = computed(() => {
   const order = props.order
   if (!order || (order.status !== 0 && order.status !== 2)) {
@@ -68,8 +72,12 @@ const canDeleteOrder = computed(() => {
   }
   return Number(order.receivedAmount || 0) <= 0 && Number(order.refundedAmount || 0) <= 0
 })
-const canRecordPayment = computed(() => props.showFinanceActions && !!props.order && props.order.status !== 2)
-const canRecordRefund = computed(() => props.showFinanceActions && Number(props.order?.netReceivedAmount || 0) > 0)
+const canRecordPayment = computed(
+  () => props.showFinanceActions && !!props.order && props.order.status !== 2
+)
+const canRecordRefund = computed(
+  () => props.showFinanceActions && Number(props.order?.netReceivedAmount || 0) > 0
+)
 const canCompleteOrder = computed(() => {
   if (props.order?.status !== 0) {
     return false
@@ -92,7 +100,9 @@ function paymentStatusTheme(status?: string | null) {
   return 'default'
 }
 
-function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder' | 'approve' | 'reject' | 'payment' | 'refund') {
+function emitWithOrder(
+  type: 'edit' | 'delete' | 'complete' | 'cancelOrder' | 'approve' | 'reject' | 'payment' | 'refund'
+) {
   if (!props.order) {
     return
   }
@@ -154,7 +164,10 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder' | 'a
           </dl>
         </section>
 
-        <section v-if="props.order.customerNameSnapshot || props.order.customerName" class="detail-section">
+        <section
+          v-if="props.order.customerNameSnapshot || props.order.customerName"
+          class="detail-section"
+        >
           <h3>客户快照</h3>
           <dl>
             <div>
@@ -175,10 +188,16 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder' | 'a
         <section class="detail-section">
           <h3>商品明细</h3>
           <div class="item-list">
-            <article v-for="item in orderItems" :key="item.id || `${item.productId}-${item.productNoSnapshot}`" class="item-card">
+            <article
+              v-for="item in orderItems"
+              :key="item.id || `${item.productId}-${item.productNoSnapshot}`"
+              class="item-card"
+            >
               <div class="item-card__head">
                 <strong>{{ displayItemName(item) }}</strong>
-                <span v-if="item.productNoSnapshot" class="number-text">{{ item.productNoSnapshot }}</span>
+                <span v-if="item.productNoSnapshot" class="number-text">{{
+                  item.productNoSnapshot
+                }}</span>
               </div>
               <dl class="item-grid">
                 <div>
@@ -203,7 +222,9 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder' | 'a
                 </div>
                 <div>
                   <dt>原价</dt>
-                  <dd class="number-text">{{ formatMoney(item.originalAmount ?? item.lineAmount) }}</dd>
+                  <dd class="number-text">
+                    {{ formatMoney(item.originalAmount ?? item.lineAmount) }}
+                  </dd>
                 </div>
                 <div>
                   <dt>折扣</dt>
@@ -248,7 +269,9 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder' | 'a
           <dl>
             <div>
               <dt>原价金额</dt>
-              <dd class="number-text">{{ formatMoney(props.order.originalAmount ?? props.order.totalAmount) }}</dd>
+              <dd class="number-text">
+                {{ formatMoney(props.order.originalAmount ?? props.order.totalAmount) }}
+              </dd>
             </div>
             <div>
               <dt>商品优惠</dt>
@@ -267,7 +290,11 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder' | 'a
               <dd class="number-text">{{ formatPercent(props.order.concessionRate ?? 0) }}</dd>
             </div>
           </dl>
-          <dl v-if="props.order.costPriceSnapshot !== null && props.order.costPriceSnapshot !== undefined">
+          <dl
+            v-if="
+              props.order.costPriceSnapshot !== null && props.order.costPriceSnapshot !== undefined
+            "
+          >
             <div>
               <dt>成本快照</dt>
               <dd class="number-text">{{ formatMoney(props.order.costPriceSnapshot) }}</dd>
@@ -285,7 +312,9 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder' | 'a
             <t-tag :theme="paymentStatusTheme(props.order.paymentStatus)" variant="light">
               {{ props.order.paymentStatusText || '未收款' }}
             </t-tag>
-            <span class="number-text">净收款 {{ formatMoney(props.order.netReceivedAmount ?? 0) }}</span>
+            <span class="number-text"
+              >净收款 {{ formatMoney(props.order.netReceivedAmount ?? 0) }}</span
+            >
           </div>
           <dl>
             <div>
@@ -313,7 +342,10 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder' | 'a
             <div>
               <dt>审批状态</dt>
               <dd>
-                <ApprovalTag :status="props.order.approvalStatus" :text="props.order.approvalStatusText" />
+                <ApprovalTag
+                  :status="props.order.approvalStatus"
+                  :text="props.order.approvalStatusText"
+                />
               </dd>
             </div>
             <div v-if="props.order.approvalReason">
@@ -337,7 +369,9 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder' | 'a
 
         <section class="detail-section">
           <h3>收货地址快照</h3>
-          <p class="detail-address">{{ props.order.addressSnapshot || props.order.address || '未填写' }}</p>
+          <p class="detail-address">
+            {{ props.order.addressSnapshot || props.order.address || '未填写' }}
+          </p>
         </section>
 
         <section class="detail-section">
@@ -359,32 +393,75 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder' | 'a
             <t-button variant="outline" @click="emitWithOrder('edit')">编辑</t-button>
             <template v-if="canApproveOrder">
               <t-button theme="success" @click="emitWithOrder('approve')">审批通过</t-button>
-              <t-button theme="danger" variant="outline" @click="emitWithOrder('reject')">审批拒绝</t-button>
+              <t-button theme="danger" variant="outline" @click="emitWithOrder('reject')"
+                >审批拒绝</t-button
+              >
             </template>
             <template v-if="canRecordPayment || canRecordRefund">
-              <t-button v-if="canRecordPayment" theme="primary" variant="outline" @click="emitWithOrder('payment')">
+              <t-button
+                v-if="canRecordPayment"
+                theme="primary"
+                variant="outline"
+                @click="emitWithOrder('payment')"
+              >
                 收款登记
               </t-button>
-              <t-button v-if="canRecordRefund" theme="warning" variant="outline" @click="emitWithOrder('refund')">
+              <t-button
+                v-if="canRecordRefund"
+                theme="warning"
+                variant="outline"
+                @click="emitWithOrder('refund')"
+              >
                 退款登记
               </t-button>
             </template>
-            <t-button v-if="canCompleteOrder" theme="success" @click="emitWithOrder('complete')">标记完成</t-button>
-            <t-button theme="warning" variant="outline" @click="emitWithOrder('cancelOrder')">取消订单</t-button>
-            <t-button v-if="canDeleteOrder" theme="danger" variant="outline" @click="emitWithOrder('delete')">删除</t-button>
+            <t-button v-if="canCompleteOrder" theme="success" @click="emitWithOrder('complete')"
+              >标记完成</t-button
+            >
+            <t-button theme="warning" variant="outline" @click="emitWithOrder('cancelOrder')"
+              >取消订单</t-button
+            >
+            <t-button
+              v-if="canDeleteOrder"
+              theme="danger"
+              variant="outline"
+              @click="emitWithOrder('delete')"
+              >删除</t-button
+            >
           </template>
           <template v-else-if="props.order.status === 2">
-            <t-button v-if="canRecordRefund" theme="warning" variant="outline" @click="emitWithOrder('refund')">
+            <t-button
+              v-if="canRecordRefund"
+              theme="warning"
+              variant="outline"
+              @click="emitWithOrder('refund')"
+            >
               退款登记
             </t-button>
-            <t-button v-if="canDeleteOrder" theme="danger" variant="outline" @click="emitWithOrder('delete')">删除</t-button>
+            <t-button
+              v-if="canDeleteOrder"
+              theme="danger"
+              variant="outline"
+              @click="emitWithOrder('delete')"
+              >删除</t-button
+            >
             <t-button variant="outline" @click="drawerVisible = false">关闭</t-button>
           </template>
           <template v-else>
-            <t-button v-if="canRecordPayment || canRecordRefund" theme="primary" variant="outline" @click="emitWithOrder('payment')">
+            <t-button
+              v-if="canRecordPayment || canRecordRefund"
+              theme="primary"
+              variant="outline"
+              @click="emitWithOrder('payment')"
+            >
               收款登记
             </t-button>
-            <t-button v-if="canRecordRefund" theme="warning" variant="outline" @click="emitWithOrder('refund')">
+            <t-button
+              v-if="canRecordRefund"
+              theme="warning"
+              variant="outline"
+              @click="emitWithOrder('refund')"
+            >
               退款登记
             </t-button>
             <t-button variant="outline" @click="drawerVisible = false">关闭</t-button>

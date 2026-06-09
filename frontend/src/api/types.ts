@@ -214,7 +214,7 @@ export interface CustomerOwnerLog {
   toOwnerUsername: string
   operatorUserId: number
   operatorUsername: string
-  actionType: 'ASSIGN' | 'TRANSFER' | string
+  actionType: string
   remark?: string
   createTime: string
 }

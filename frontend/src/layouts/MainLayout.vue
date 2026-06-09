@@ -1,8 +1,20 @@
 <script setup lang="ts">
+import type { Component } from 'vue'
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
-import { AddressBookIcon, BillIcon, ChevronLeftIcon, ChevronRightIcon, DataBaseIcon, FileIcon, LogoutIcon, ShopIcon, UserIcon, ViewListIcon } from 'tdesign-icons-vue-next'
+import {
+  AddressBookIcon,
+  BillIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  DataBaseIcon,
+  FileIcon,
+  LogoutIcon,
+  ShopIcon,
+  UserIcon,
+  ViewListIcon,
+} from 'tdesign-icons-vue-next'
 import { logoutApi } from '@/api/auth'
 import { clearAuth, getUser, isAdmin } from '@/stores/auth'
 
@@ -27,7 +39,7 @@ const pageBreadcrumb = computed(() => {
 
 interface MenuItem {
   to: string
-  icon: any
+  icon: Component
   label: string
   adminOnly?: boolean
 }
@@ -42,9 +54,7 @@ const menuItems: MenuItem[] = [
   { to: '/admin/receivables', icon: BillIcon, label: '应收管理', adminOnly: true },
 ]
 
-const visibleMenuItems = computed(() =>
-  menuItems.filter((item) => !item.adminOnly || admin.value)
-)
+const visibleMenuItems = computed(() => menuItems.filter((item) => !item.adminOnly || admin.value))
 
 async function logout() {
   loggingOut.value = true
@@ -74,18 +84,8 @@ async function logout() {
         </div>
       </div>
 
-      <t-menu
-        :value="route.path"
-        :collapsed="menuCollapsed"
-        theme="dark"
-        class="sidebar-menu"
-      >
-        <t-menu-item
-          v-for="item in visibleMenuItems"
-          :key="item.to"
-          :value="item.to"
-          :to="item.to"
-        >
+      <t-menu :value="route.path" :collapsed="menuCollapsed" theme="dark" class="sidebar-menu">
+        <t-menu-item v-for="item in visibleMenuItems" :key="item.to" :value="item.to" :to="item.to">
           <template #icon>
             <component :is="item.icon" />
           </template>
@@ -120,7 +120,13 @@ async function logout() {
           <span class="user-name">{{ user?.username || '未登录' }}</span>
           <span v-if="admin" class="role-badge role-admin">管理员</span>
           <span v-else class="role-badge role-user">普通用户</span>
-          <t-button variant="text" theme="danger" :loading="loggingOut" aria-label="退出登录" @click="logout">
+          <t-button
+            variant="text"
+            theme="danger"
+            :loading="loggingOut"
+            aria-label="退出登录"
+            @click="logout"
+          >
             <template #icon>
               <LogoutIcon />
             </template>

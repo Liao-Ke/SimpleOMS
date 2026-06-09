@@ -6,14 +6,14 @@ SimpleOMS 是基于 Spring Boot + Vue 3 的前后端分离订单管理系统。�
 
 ## 技术栈
 
-| 层级 | 技术 |
-| --- | --- |
-| 后端 | Spring Boot 3.4.6 + Java 17 + Spring Data JPA + Maven |
-| 认证 | Sa-Token 1.44.0，token 存 Redis，有效期 24 小时 |
-| 数据库 | MySQL 8.0，库名 `order_system` |
-| 缓存 | Redis 7.x |
-| 前端 | Vue 3 + Vite + TypeScript + Vue Router + ofetch |
-| UI | TDesign Vue Next |
+| 层级   | 技术                                                  |
+| ------ | ----------------------------------------------------- |
+| 后端   | Spring Boot 3.4.6 + Java 17 + Spring Data JPA + Maven |
+| 认证   | Sa-Token 1.44.0，token 存 Redis，有效期 24 小时       |
+| 数据库 | MySQL 8.0，库名 `order_system`                        |
+| 缓存   | Redis 7.x                                             |
+| 前端   | Vue 3 + Vite + TypeScript + Vue Router + ofetch       |
+| UI     | TDesign Vue Next                                      |
 
 ## 快速开始
 
@@ -46,10 +46,37 @@ pnpm dev
 
 ### 4. 登录
 
-| 用户名 | 密码 | 角色 |
-| --- | --- | --- |
-| admin | 123456 | 管理员 |
-| user1 | 123456 | 普通用户 |
+| 用户名 | 密码   | 角色     |
+| ------ | ------ | -------- |
+| admin  | 123456 | 管理员   |
+| user1  | 123456 | 普通用户 |
+
+## 代码质量检查
+
+首次拉取后安装根目录和前端依赖：
+
+```bash
+pnpm install
+pnpm --dir frontend install
+```
+
+常用检查命令：
+
+```bash
+# 前端 lint、格式检查、类型检查和生产构建，后端 Maven verify
+pnpm run quality
+
+# 仅前端质量检查
+pnpm --dir frontend run quality
+
+# 仅后端测试和静态检查
+mvn -f backend/pom.xml -q verify
+
+# 手动验证提交前 staged 文件处理
+pnpm exec lint-staged --allow-empty
+```
+
+根目录 Husky 钩子会在提交前运行 `lint-staged`，对 staged 前端文件执行 Prettier 格式化和快速 lint；推送前运行完整 `pnpm run quality`。CI 在 push 和 pull request 时分别执行前端质量检查与后端 `verify`。
 
 ## 当前已实现
 

@@ -5,7 +5,13 @@ import { AddIcon, DeleteIcon } from 'tdesign-icons-vue-next'
 import { createOrderApi, updateOrderApi } from '@/api/orders'
 import { listProductsApi } from '@/api/products'
 import { listCustomerAddresses, listCustomers } from '@/api/customers'
-import type { CustomerAddress, CustomerRecord, OrderItemRecord, OrderRecord, Product } from '@/api/types'
+import type {
+  CustomerAddress,
+  CustomerRecord,
+  OrderItemRecord,
+  OrderRecord,
+  Product,
+} from '@/api/types'
 import { ApiBusinessError } from '@/api/types'
 import { formatMoney } from '@/utils/format'
 
@@ -65,7 +71,9 @@ const form = reactive<{
 })
 
 const isEdit = computed(() => props.mode === 'edit')
-const selectedAddress = computed(() => addresses.value.find((item) => item.id === form.customerAddressId))
+const selectedAddress = computed(() =>
+  addresses.value.find((item) => item.id === form.customerAddressId)
+)
 
 const productOptions = computed(() => {
   const productMap = new Map<number, Product>()
@@ -90,10 +98,18 @@ const productOptions = computed(() => {
   return Array.from(productMap.values())
 })
 
-const totalQuantity = computed(() => itemRows.value.reduce((sum, row) => sum + Number(row.quantity || 0), 0))
-const originalAmount = computed(() => itemRows.value.reduce((sum, row) => sum + getRowOriginalAmount(row), 0))
-const discountedAmount = computed(() => itemRows.value.reduce((sum, row) => sum + getRowDiscountedAmount(row), 0))
-const productDiscountAmount = computed(() => Math.max(originalAmount.value - discountedAmount.value, 0))
+const totalQuantity = computed(() =>
+  itemRows.value.reduce((sum, row) => sum + Number(row.quantity || 0), 0)
+)
+const originalAmount = computed(() =>
+  itemRows.value.reduce((sum, row) => sum + getRowOriginalAmount(row), 0)
+)
+const discountedAmount = computed(() =>
+  itemRows.value.reduce((sum, row) => sum + getRowDiscountedAmount(row), 0)
+)
+const productDiscountAmount = computed(() =>
+  Math.max(originalAmount.value - discountedAmount.value, 0)
+)
 const orderDiscountAmount = computed(() => Number(form.orderDiscountAmount || 0))
 const totalAmount = computed(() => Math.max(discountedAmount.value - orderDiscountAmount.value, 0))
 
@@ -102,23 +118,25 @@ function getOrderItemSnapshots(order: OrderRecord): OrderItemRecord[] {
     return order.items
   }
 
-  return [{
-    productId: order.productId,
-    productName: order.productName,
-    productNoSnapshot: order.productNoSnapshot,
-    productNameSnapshot: order.productNameSnapshot,
-    productSpecSnapshot: order.productSpecSnapshot,
-    productUnitSnapshot: order.productUnitSnapshot,
-    unitPrice: order.unitPrice,
-    quantity: order.quantity,
-    discount: order.items?.[0]?.discount ?? 1,
-    originalAmount: order.originalAmount ?? order.totalAmount,
-    productDiscountAmount: order.productDiscountAmount ?? 0,
-    orderDiscountAmount: order.orderDiscountAmount ?? 0,
-    lineAmount: order.totalAmount,
-    shippedQuantity: 0,
-    returnedQuantity: 0,
-  }]
+  return [
+    {
+      productId: order.productId,
+      productName: order.productName,
+      productNoSnapshot: order.productNoSnapshot,
+      productNameSnapshot: order.productNameSnapshot,
+      productSpecSnapshot: order.productSpecSnapshot,
+      productUnitSnapshot: order.productUnitSnapshot,
+      unitPrice: order.unitPrice,
+      quantity: order.quantity,
+      discount: order.items?.[0]?.discount ?? 1,
+      originalAmount: order.originalAmount ?? order.totalAmount,
+      productDiscountAmount: order.productDiscountAmount ?? 0,
+      orderDiscountAmount: order.orderDiscountAmount ?? 0,
+      lineAmount: order.totalAmount,
+      shippedQuantity: 0,
+      returnedQuantity: 0,
+    },
+  ]
 }
 
 function createItemRow(productId?: number, quantity = 1, discount = 1): ItemRow {
@@ -144,6 +162,12 @@ function getProduct(productId?: number) {
 function productAllowsDiscount(productId?: number) {
   const product = getProduct(productId)
   return product?.discountAllowed !== false
+}
+
+function updateRowDefaultDiscount(row: ItemRow) {
+  row.discount = productAllowsDiscount(row.productId)
+    ? Number(getProduct(row.productId)?.defaultDiscount ?? 1)
+    : 1
 }
 
 function getRowOriginalAmount(row: ItemRow) {
@@ -240,7 +264,9 @@ function resetForm() {
     form.customerAddressId = props.order.customerAddressId
     form.orderDiscountAmount = Number(props.order.orderDiscountAmount ?? 0)
     form.address = props.order.address || ''
-    itemRows.value = getOrderItemSnapshots(props.order).map((item) => createItemRow(item.productId, item.quantity, Number(item.discount ?? 1)))
+    itemRows.value = getOrderItemSnapshots(props.order).map((item) =>
+      createItemRow(item.productId, item.quantity, Number(item.discount ?? 1))
+    )
     return
   }
 
@@ -303,8 +329,16 @@ function validateForm() {
     fieldError.address = '收货地址/备注最多 255 个字符'
   }
 
-  const rowValid = itemRows.value.every((row) => !row.productError && !row.quantityError && !row.discountError)
-  return rowValid && !fieldError.items && !fieldError.customerId && !fieldError.customerAddressId && !fieldError.address
+  const rowValid = itemRows.value.every(
+    (row) => !row.productError && !row.quantityError && !row.discountError
+  )
+  return (
+    rowValid &&
+    !fieldError.items &&
+    !fieldError.customerId &&
+    !fieldError.customerAddressId &&
+    !fieldError.address
+  )
 }
 
 function buildItemPayload() {
@@ -373,7 +407,7 @@ watch(
         form.customerAddressId = props.order.customerAddressId
       }
     }
-  },
+  }
 )
 
 watch(
@@ -381,7 +415,7 @@ watch(
   async (customerId, oldCustomerId) => {
     if (!dialogVisible.value || customerId === oldCustomerId) return
     await loadAddresses(customerId)
-  },
+  }
 )
 </script>
 
@@ -413,17 +447,25 @@ watch(
               <t-select
                 :id="`order-product-${row.key}`"
                 v-model="row.productId"
-                @change="row.discount = productAllowsDiscount(row.productId) ? Number(getProduct(row.productId)?.defaultDiscount ?? 1) : 1"
+                @change="updateRowDefaultDiscount(row)"
                 :loading="productsLoading"
                 placeholder="请选择产品"
                 :popup-props="{ overlayClassName: 'oms-product-select-popup' }"
                 clearable
                 filterable
               >
-                <t-option v-for="product in productOptions" :key="product.id" :value="product.id" :label="product.name">
+                <t-option
+                  v-for="product in productOptions"
+                  :key="product.id"
+                  :value="product.id"
+                  :label="product.name"
+                >
                   <div class="product-option">
                     <span>{{ product.name }}</span>
-                    <small>{{ [product.productNo, product.spec, product.unit].filter(Boolean).join(' / ') || '未配置规格' }}</small>
+                    <small>{{
+                      [product.productNo, product.spec, product.unit].filter(Boolean).join(' / ') ||
+                      '未配置规格'
+                    }}</small>
                     <small>
                       {{ formatMoney(product.price) }} / 库存 {{ product.stock }}
                       {{ product.discountAllowed === false ? ' / 禁止优惠' : '' }}
@@ -508,7 +550,12 @@ watch(
           placeholder="请选择客户"
           filterable
         >
-          <t-option v-for="customer in customers" :key="customer.id" :value="customer.id" :label="customer.name">
+          <t-option
+            v-for="customer in customers"
+            :key="customer.id"
+            :value="customer.id"
+            :label="customer.name"
+          >
             <div class="product-option">
               <span>{{ customer.name }}</span>
               <small>{{ customer.contactName }} / {{ customer.contactPhone }}</small>
@@ -529,14 +576,25 @@ watch(
           clearable
           filterable
         >
-          <t-option v-for="address in addresses" :key="address.id" :value="address.id" :label="address.detailAddress">
+          <t-option
+            v-for="address in addresses"
+            :key="address.id"
+            :value="address.id"
+            :label="address.detailAddress"
+          >
             <div class="product-option">
               <span>{{ address.receiverName }} / {{ address.receiverPhone }}</span>
-              <small>{{ [address.province, address.city, address.district, address.detailAddress].filter(Boolean).join(' ') }}</small>
+              <small>{{
+                [address.province, address.city, address.district, address.detailAddress]
+                  .filter(Boolean)
+                  .join(' ')
+              }}</small>
             </div>
           </t-option>
         </t-select>
-        <p v-if="fieldError.customerAddressId" class="field-error">{{ fieldError.customerAddressId }}</p>
+        <p v-if="fieldError.customerAddressId" class="field-error">
+          {{ fieldError.customerAddressId }}
+        </p>
       </div>
 
       <div class="form-field">
@@ -544,7 +602,10 @@ watch(
         <div class="amount-preview">
           <span class="money-text">{{ formatMoney(totalAmount) }}</span>
           <small>共 {{ totalQuantity }} 件 / 原价 {{ formatMoney(originalAmount) }}</small>
-          <small>商品优惠 {{ formatMoney(productDiscountAmount) }} / 订单优惠 {{ formatMoney(orderDiscountAmount) }}</small>
+          <small
+            >商品优惠 {{ formatMoney(productDiscountAmount) }} / 订单优惠
+            {{ formatMoney(orderDiscountAmount) }}</small
+          >
         </div>
       </div>
 
@@ -552,7 +613,16 @@ watch(
         <label class="field-label" for="order-address">地址备注</label>
         <div v-if="selectedAddress" class="readonly-product">
           <strong>{{ selectedAddress.receiverName }} / {{ selectedAddress.receiverPhone }}</strong>
-          <span>{{ [selectedAddress.province, selectedAddress.city, selectedAddress.district, selectedAddress.detailAddress].filter(Boolean).join(' ') }}</span>
+          <span>{{
+            [
+              selectedAddress.province,
+              selectedAddress.city,
+              selectedAddress.district,
+              selectedAddress.detailAddress,
+            ]
+              .filter(Boolean)
+              .join(' ')
+          }}</span>
         </div>
         <t-textarea
           id="order-address"

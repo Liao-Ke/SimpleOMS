@@ -231,7 +231,11 @@ onMounted(() => {
       </div>
 
       <div class="toolbar-actions">
-        <t-button variant="outline" :loading="loading" @click="fetchReceivables({ keepPage: true })">
+        <t-button
+          variant="outline"
+          :loading="loading"
+          @click="fetchReceivables({ keepPage: true })"
+        >
           <template #icon>
             <RefreshIcon />
           </template>
@@ -313,7 +317,9 @@ onMounted(() => {
           <ViewListIcon class="empty-icon" />
           <strong>应收列表加载失败</strong>
           <p>{{ loadError }}</p>
-          <t-button theme="primary" @click="fetchReceivables({ keepPage: true })">重新加载</t-button>
+          <t-button theme="primary" @click="fetchReceivables({ keepPage: true })"
+            >重新加载</t-button
+          >
         </div>
 
         <div v-else-if="!receivableRows.length" class="empty-state">
@@ -361,7 +367,11 @@ onMounted(() => {
                     </div>
                   </td>
                   <td>
-                    <t-tag size="small" :theme="paymentStatusTheme(row.paymentStatus)" variant="light">
+                    <t-tag
+                      size="small"
+                      :theme="paymentStatusTheme(row.paymentStatus)"
+                      variant="light"
+                    >
                       {{ row.paymentStatusText }}
                     </t-tag>
                   </td>
@@ -370,13 +380,25 @@ onMounted(() => {
                   </td>
                   <td class="number-text time-cell">{{ formatDateTime(row.orderUpdateTime) }}</td>
                   <td class="row-actions">
-                    <t-button v-if="canRecordPayment(row)" theme="primary" variant="text" size="small" @click="openFinanceDialog('payment', row)">
+                    <t-button
+                      v-if="canRecordPayment(row)"
+                      theme="primary"
+                      variant="text"
+                      size="small"
+                      @click="openFinanceDialog('payment', row)"
+                    >
                       <template #icon>
                         <MoneyIcon />
                       </template>
                       收款
                     </t-button>
-                    <t-button v-if="canRecordRefund(row)" theme="warning" variant="text" size="small" @click="openFinanceDialog('refund', row)">
+                    <t-button
+                      v-if="canRecordRefund(row)"
+                      theme="warning"
+                      variant="text"
+                      size="small"
+                      @click="openFinanceDialog('refund', row)"
+                    >
                       <template #icon>
                         <RollbackIcon />
                       </template>
@@ -397,8 +419,12 @@ onMounted(() => {
               <strong>{{ row.customerNameSnapshot || '未绑定客户' }}</strong>
               <span class="mobile-receivable__user">用户：{{ row.username }}</span>
               <div class="mobile-receivable__amounts">
-                <span>应收 <b class="money-text">{{ formatMoney(row.receivableAmount) }}</b></span>
-                <span>未收 <b class="money-text">{{ formatMoney(row.unpaidAmount) }}</b></span>
+                <span
+                  >应收 <b class="money-text">{{ formatMoney(row.receivableAmount) }}</b></span
+                >
+                <span
+                  >未收 <b class="money-text">{{ formatMoney(row.unpaidAmount) }}</b></span
+                >
               </div>
               <div class="mobile-receivable__meta">
                 <t-tag size="small" :theme="paymentStatusTheme(row.paymentStatus)" variant="light">
@@ -407,8 +433,22 @@ onMounted(() => {
                 <span class="number-text">{{ formatDateTime(row.orderUpdateTime) }}</span>
               </div>
               <div class="mobile-receivable__actions">
-                <t-button v-if="canRecordPayment(row)" theme="primary" variant="text" size="small" @click="openFinanceDialog('payment', row)">收款</t-button>
-                <t-button v-if="canRecordRefund(row)" theme="warning" variant="text" size="small" @click="openFinanceDialog('refund', row)">退款</t-button>
+                <t-button
+                  v-if="canRecordPayment(row)"
+                  theme="primary"
+                  variant="text"
+                  size="small"
+                  @click="openFinanceDialog('payment', row)"
+                  >收款</t-button
+                >
+                <t-button
+                  v-if="canRecordRefund(row)"
+                  theme="warning"
+                  variant="text"
+                  size="small"
+                  @click="openFinanceDialog('refund', row)"
+                  >退款</t-button
+                >
               </div>
             </article>
           </div>
@@ -447,8 +487,14 @@ onMounted(() => {
 }
 
 @keyframes page-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .page-toolbar {

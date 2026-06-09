@@ -35,7 +35,7 @@ const props = defineProps<{
   bottom: 4px;
   left: 4px;
   width: 3px;
-  content: "";
+  content: '';
   background: currentcolor;
   border-radius: 2px;
 }

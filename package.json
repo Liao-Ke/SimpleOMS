@@ -1,0 +1,19 @@
+{
+  "name": "simpleoms-quality-tools",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.3.0",
+  "scripts": {
+    "prepare": "husky",
+    "lint-staged": "lint-staged",
+    "quality": "pnpm run quality:frontend && pnpm run quality:backend",
+    "quality:frontend": "pnpm --dir frontend run quality",
+    "quality:backend": "scripts/backend-verify.sh"
+  },
+  "devDependencies": {
+    "husky": "9.1.7",
+    "lint-staged": "17.0.7",
+    "prettier": "3.8.3"
+  }
+}

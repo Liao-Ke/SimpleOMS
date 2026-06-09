@@ -12,7 +12,13 @@ import {
   StopCircleIcon,
   ViewListIcon,
 } from 'tdesign-icons-vue-next'
-import { createProduct, deleteProduct, listAdminProductsApi, updateProduct, updateProductStatus } from '@/api/products'
+import {
+  createProduct,
+  deleteProduct,
+  listAdminProductsApi,
+  updateProduct,
+  updateProductStatus,
+} from '@/api/products'
 import type { PageResult, Product, ProductStatus } from '@/api/types'
 import { ApiBusinessError } from '@/api/types'
 import { formatDateTime, formatMoney } from '@/utils/format'
@@ -99,7 +105,9 @@ const statusOptions: { label: string; value: ProductStatus | '' }[] = [
   { label: '停用', value: 'DISABLED' },
 ]
 
-const productStatusOptions = statusOptions.filter((item): item is { label: string; value: ProductStatus } => !!item.value)
+const productStatusOptions = statusOptions.filter(
+  (item): item is { label: string; value: ProductStatus } => !!item.value
+)
 
 function updateRefreshTime() {
   const now = new Date()
@@ -255,14 +263,17 @@ function validateForm(): boolean {
     valid = false
   }
 
-  if (form.warningStock !== undefined && (!Number.isInteger(form.warningStock) || form.warningStock < 0)) {
+  if (
+    form.warningStock !== undefined &&
+    (!Number.isInteger(form.warningStock) || form.warningStock < 0)
+  ) {
     fieldError.warningStock = '预警库存必须为大于等于 0 的整数'
     valid = false
   }
 
   if (
-    form.defaultDiscount !== undefined
-    && (!Number.isFinite(form.defaultDiscount) || form.defaultDiscount < 0 || form.defaultDiscount > 1)
+    form.defaultDiscount !== undefined &&
+    (!Number.isFinite(form.defaultDiscount) || form.defaultDiscount < 0 || form.defaultDiscount > 1)
   ) {
     fieldError.defaultDiscount = '默认折扣必须在 0 到 1 之间'
     valid = false
@@ -530,13 +541,17 @@ onMounted(() => {
                     <div class="cell-main">
                       <strong>{{ product.name }}</strong>
                       <span class="number-text">{{ product.productNo || `#${product.id}` }}</span>
-                      <small v-if="product.description" :title="product.description">{{ product.description }}</small>
+                      <small v-if="product.description" :title="product.description">{{
+                        product.description
+                      }}</small>
                     </div>
                   </td>
                   <td>
                     <div class="cell-meta">
                       <span>{{ product.category || '未分类' }}</span>
-                      <small>{{ [product.spec, product.unit].filter(Boolean).join(' / ') || '-' }}</small>
+                      <small>{{
+                        [product.spec, product.unit].filter(Boolean).join(' / ') || '-'
+                      }}</small>
                     </div>
                   </td>
                   <td class="align-right">
@@ -549,7 +564,10 @@ onMounted(() => {
                     </div>
                   </td>
                   <td class="align-center">
-                    <div class="stock-stack" :class="{ 'stock-stack--warning': isLowStock(product) }">
+                    <div
+                      class="stock-stack"
+                      :class="{ 'stock-stack--warning': isLowStock(product) }"
+                    >
                       <span class="number-text">{{ product.stock }}</span>
                       <small>预警 {{ product.warningStock ?? '-' }}</small>
                     </div>
@@ -561,7 +579,11 @@ onMounted(() => {
                     </div>
                   </td>
                   <td>
-                    <t-tag size="small" :theme="getStatusTheme(currentStatus(product))" variant="light">
+                    <t-tag
+                      size="small"
+                      :theme="getStatusTheme(currentStatus(product))"
+                      variant="light"
+                    >
                       {{ getStatusText(product) }}
                     </t-tag>
                   </td>
@@ -603,7 +625,12 @@ onMounted(() => {
                       <template #icon><PoweroffIcon /></template>
                       停用
                     </t-button>
-                    <t-button variant="text" theme="danger" size="small" @click="openDelete(product)">
+                    <t-button
+                      variant="text"
+                      theme="danger"
+                      size="small"
+                      @click="openDelete(product)"
+                    >
                       <template #icon><DeleteIcon /></template>
                       删除
                     </t-button>
@@ -629,7 +656,9 @@ onMounted(() => {
                 <span v-if="product.costPrice !== null && product.costPrice !== undefined">
                   成本 <b class="number-text">{{ formatMoney(product.costPrice) }}</b>
                 </span>
-                <span>库存 <b class="number-text">{{ product.stock }}</b></span>
+                <span
+                  >库存 <b class="number-text">{{ product.stock }}</b></span
+                >
               </div>
               <div class="mobile-card__meta mobile-card__meta--sub">
                 <span>{{ product.category || '未分类' }}</span>
@@ -667,7 +696,9 @@ onMounted(() => {
                 >
                   停用
                 </t-button>
-                <t-button variant="text" theme="danger" size="small" @click="openDelete(product)">删除</t-button>
+                <t-button variant="text" theme="danger" size="small" @click="openDelete(product)"
+                  >删除</t-button
+                >
               </div>
             </article>
           </div>
@@ -709,7 +740,12 @@ onMounted(() => {
 
           <div class="form-field">
             <label class="field-label" for="product-name">商品名称</label>
-            <t-input id="product-name" v-model="form.name" placeholder="请输入商品名称" :maxlength="100" />
+            <t-input
+              id="product-name"
+              v-model="form.name"
+              placeholder="请输入商品名称"
+              :maxlength="100"
+            />
             <p v-if="fieldError.name" class="field-error">{{ fieldError.name }}</p>
           </div>
         </div>
@@ -717,19 +753,34 @@ onMounted(() => {
         <div class="form-row form-row--three">
           <div class="form-field">
             <label class="field-label" for="product-category">分类</label>
-            <t-input id="product-category" v-model="form.category" placeholder="如 办公设备" :maxlength="50" />
+            <t-input
+              id="product-category"
+              v-model="form.category"
+              placeholder="如 办公设备"
+              :maxlength="50"
+            />
             <p v-if="fieldError.category" class="field-error">{{ fieldError.category }}</p>
           </div>
 
           <div class="form-field">
             <label class="field-label" for="product-spec">规格型号</label>
-            <t-input id="product-spec" v-model="form.spec" placeholder="如 16GB/512GB" :maxlength="100" />
+            <t-input
+              id="product-spec"
+              v-model="form.spec"
+              placeholder="如 16GB/512GB"
+              :maxlength="100"
+            />
             <p v-if="fieldError.spec" class="field-error">{{ fieldError.spec }}</p>
           </div>
 
           <div class="form-field">
             <label class="field-label" for="product-unit">单位</label>
-            <t-input id="product-unit" v-model="form.unit" placeholder="如 台、件" :maxlength="20" />
+            <t-input
+              id="product-unit"
+              v-model="form.unit"
+              placeholder="如 台、件"
+              :maxlength="20"
+            />
             <p v-if="fieldError.unit" class="field-error">{{ fieldError.unit }}</p>
           </div>
         </div>
@@ -737,7 +788,13 @@ onMounted(() => {
         <div class="form-row">
           <div class="form-field">
             <label class="field-label" for="product-price">单价</label>
-            <t-input-number id="product-price" v-model="form.price" :min="0" :decimal-places="2" theme="row" />
+            <t-input-number
+              id="product-price"
+              v-model="form.price"
+              :min="0"
+              :decimal-places="2"
+              theme="row"
+            />
             <p v-if="fieldError.price" class="field-error">{{ fieldError.price }}</p>
           </div>
 
@@ -758,7 +815,13 @@ onMounted(() => {
         <div class="form-row form-row--three">
           <div class="form-field">
             <label class="field-label" for="product-stock">库存</label>
-            <t-input-number id="product-stock" v-model="form.stock" :min="0" :decimal-places="0" theme="row" />
+            <t-input-number
+              id="product-stock"
+              v-model="form.stock"
+              :min="0"
+              :decimal-places="0"
+              theme="row"
+            />
             <p v-if="fieldError.stock" class="field-error">{{ fieldError.stock }}</p>
           </div>
 
@@ -808,7 +871,9 @@ onMounted(() => {
               :decimal-places="2"
               theme="row"
             />
-            <p v-if="fieldError.defaultDiscount" class="field-error">{{ fieldError.defaultDiscount }}</p>
+            <p v-if="fieldError.defaultDiscount" class="field-error">
+              {{ fieldError.defaultDiscount }}
+            </p>
           </div>
         </div>
 
@@ -863,8 +928,14 @@ onMounted(() => {
 }
 
 @keyframes page-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .page-toolbar {
