@@ -1,15 +1,24 @@
 package com.example.order.dto;
 
-import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.Valid;
 import lombok.Data;
+
+import java.math.BigDecimal;
+import java.util.List;
 
 @Data
 public class OrderUpdateRequest {
 
-    @NotNull(message = "订购数量必须大于0")
-    @Min(value = 1, message = "订购数量必须大于0")
     private Integer quantity;
 
+    private Long customerId;
+
+    private Long customerAddressId;
+
     private String address;
+
+    private BigDecimal orderDiscountAmount;
+
+    @Valid
+    private List<OrderItemRequest> items;
 }

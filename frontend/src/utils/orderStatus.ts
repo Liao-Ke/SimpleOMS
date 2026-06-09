@@ -1,6 +1,9 @@
 import type { OrderStatus } from '@/api/types'
 
-export const ORDER_STATUS: Record<OrderStatus, { text: string; tone: 'pending' | 'done' | 'cancelled' }> = {
+export const ORDER_STATUS: Record<
+  OrderStatus,
+  { text: string; tone: 'pending' | 'done' | 'cancelled' }
+> = {
   0: { text: '待处理', tone: 'pending' },
   1: { text: '已完成', tone: 'done' },
   2: { text: '已取消', tone: 'cancelled' },

@@ -117,7 +117,9 @@ onMounted(() => {
           </t-input>
         </label>
 
-        <t-button block theme="primary" type="submit" size="large" :loading="loading">登录</t-button>
+        <t-button block theme="primary" type="submit" size="large" :loading="loading"
+          >登录</t-button
+        >
       </form>
     </section>
   </main>

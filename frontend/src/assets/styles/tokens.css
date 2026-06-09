@@ -30,8 +30,8 @@
   --oms-danger-bg: #fde2de;
   --oms-focus: #2b7a67;
 
-  --oms-font-body: "Alibaba PuHuiTi 3.0", "MiSans", "Noto Sans SC", sans-serif;
-  --oms-font-number: "DIN 2014", "DIN Alternate", "Roboto Mono", monospace;
+  --oms-font-body: 'Alibaba PuHuiTi 3.0', 'MiSans', 'Noto Sans SC', sans-serif;
+  --oms-font-number: 'DIN 2014', 'DIN Alternate', 'Roboto Mono', monospace;
 
   --oms-radius-xs: 2px;
   --oms-radius-sm: 4px;

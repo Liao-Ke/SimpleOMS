@@ -2,13 +2,17 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { AddIcon, RefreshIcon, SearchIcon, UserIcon } from 'tdesign-icons-vue-next'
-import { createUser, listUsers, resetPassword, updateUserEnabled, updateUserRole } from '@/api/users'
-import type { PageResult, UserVO } from '@/api/types'
+import {
+  createUser,
+  listUsers,
+  resetPassword,
+  updateUserEnabled,
+  updateUserRole,
+} from '@/api/users'
+import type { PageResult, UserRole, UserVO } from '@/api/types'
 import { ApiBusinessError } from '@/api/types'
 import { getUser } from '@/stores/auth'
 import { formatDateTime } from '@/utils/format'
-
-type UserRole = 'ADMIN' | 'USER'
 
 const currentUser = getUser()
 const currentUserId = currentUser?.id
@@ -32,10 +36,16 @@ const page = reactive({ current: 1, pageSize: 10 })
 const createVisible = ref(false)
 const creating = ref(false)
 
-const createForm = reactive({
+interface CreateForm {
+  username: string
+  password: string
+  role: UserRole
+}
+
+const createForm = reactive<CreateForm>({
   username: '',
   password: '',
-  role: 'USER' as UserRole,
+  role: 'USER',
 })
 
 const createFieldError = reactive({
@@ -104,6 +114,11 @@ function onPageChange(pageInfo: { current: number; pageSize: number }) {
 function onSearch() {
   page.current = 1
   fetchUsers()
+}
+
+function resetSearch() {
+  searchUsername.value = ''
+  onSearch()
 }
 
 function clearCreateErrors() {
@@ -236,10 +251,6 @@ async function submitResetPassword() {
   }
 }
 
-function roleLabel(role: UserRole) {
-  return role === 'ADMIN' ? '管理员' : '普通用户'
-}
-
 onMounted(() => {
   fetchUsers({ keepPage: true })
 })
@@ -282,7 +293,7 @@ onMounted(() => {
 
         <div class="filter-actions">
           <t-button theme="primary" type="submit" :loading="loading">搜索</t-button>
-          <t-button variant="outline" @click="searchUsername = ''; onSearch()">重置</t-button>
+          <t-button variant="outline" @click="resetSearch">重置</t-button>
         </div>
       </form>
 
@@ -383,7 +394,9 @@ onMounted(() => {
                 />
               </div>
               <div class="mobile-card__actions">
-                <t-button variant="text" size="small" @click="openResetPassword(user)">重置密码</t-button>
+                <t-button variant="text" size="small" @click="openResetPassword(user)"
+                  >重置密码</t-button
+                >
               </div>
             </article>
           </div>
@@ -413,14 +426,28 @@ onMounted(() => {
       <form class="user-form" @submit.prevent="submitCreate">
         <div class="form-field">
           <label class="field-label" for="new-username">用户名</label>
-          <t-input id="new-username" v-model="createForm.username" placeholder="请输入用户名" :maxlength="50" />
-          <p v-if="createFieldError.username" class="field-error">{{ createFieldError.username }}</p>
+          <t-input
+            id="new-username"
+            v-model="createForm.username"
+            placeholder="请输入用户名"
+            :maxlength="50"
+          />
+          <p v-if="createFieldError.username" class="field-error">
+            {{ createFieldError.username }}
+          </p>
         </div>
 
         <div class="form-field">
           <label class="field-label" for="new-password">密码</label>
-          <t-input id="new-password" v-model="createForm.password" type="password" placeholder="请输入密码（至少 6 位）" />
-          <p v-if="createFieldError.password" class="field-error">{{ createFieldError.password }}</p>
+          <t-input
+            id="new-password"
+            v-model="createForm.password"
+            type="password"
+            placeholder="请输入密码（至少 6 位）"
+          />
+          <p v-if="createFieldError.password" class="field-error">
+            {{ createFieldError.password }}
+          </p>
         </div>
 
         <div class="form-field">
@@ -445,11 +472,7 @@ onMounted(() => {
       @confirm="submitResetPassword"
     >
       <div class="password-dialog-body">
-        <t-input
-          v-model="newPassword"
-          type="password"
-          placeholder="请输入新密码（至少 6 位）"
-        />
+        <t-input v-model="newPassword" type="password" placeholder="请输入新密码（至少 6 位）" />
       </div>
     </t-dialog>
   </section>
@@ -465,8 +488,14 @@ onMounted(() => {
 }
 
 @keyframes page-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .page-toolbar {

@@ -10,14 +10,10 @@ import {
   SearchIcon,
   ViewListIcon,
 } from 'tdesign-icons-vue-next'
-import {
-  changeOrderStatusApi,
-  deleteOrderApi,
-  getOrderApi,
-  listOrdersApi,
-} from '@/api/orders'
+import { changeOrderStatusApi, deleteOrderApi, getOrderApi, listOrdersApi } from '@/api/orders'
 import type { OrderRecord, OrderStatus, PageResult } from '@/api/types'
 import { ApiBusinessError } from '@/api/types'
+import ApprovalTag from '@/components/ApprovalTag.vue'
 import OrderDetailDrawer from '@/components/OrderDetailDrawer.vue'
 import OrderFormDialog from '@/components/OrderFormDialog.vue'
 import StatusTag from '@/components/StatusTag.vue'
@@ -87,6 +83,24 @@ const statusOptions = [
 
 const orderRows = computed(() => (Array.isArray(listState.records) ? listState.records : []))
 
+function displayProductName(order: OrderRecord) {
+  const items = order.items?.length ? order.items : []
+  const firstName =
+    items[0]?.productNameSnapshot ||
+    items[0]?.productName ||
+    order.productNameSnapshot ||
+    order.productName
+  const count = order.itemCount || items.length
+  return count > 1 ? `${firstName} 等 ${count} 项` : firstName
+}
+
+function displayProductTitle(order: OrderRecord) {
+  if (!order.items?.length) {
+    return displayProductName(order)
+  }
+  return order.items.map((item) => item.productNameSnapshot || item.productName).join(' / ')
+}
+
 const confirmConfig = computed(() => {
   const order = activeOrder.value
 
@@ -139,10 +153,16 @@ function updateRefreshTime() {
 }
 
 function normalizePageResult(data: CompatibleOrderPage) {
-  const records = Array.isArray(data.records) ? data.records : Array.isArray(data.content) ? data.content : []
+  const records = Array.isArray(data.records)
+    ? data.records
+    : Array.isArray(data.content)
+      ? data.content
+      : []
   const total = Number(data.total ?? data.totalElements ?? records.length)
   const size = Number(data.size ?? page.pageSize)
-  const current = Number(data.current ?? (typeof data.number === 'number' ? data.number + 1 : page.current))
+  const current = Number(
+    data.current ?? (typeof data.number === 'number' ? data.number + 1 : page.current)
+  )
   const pages = Number(data.pages ?? data.totalPages ?? Math.ceil(total / Math.max(size, 1)))
 
   return {
@@ -299,12 +319,20 @@ function canEdit(order: OrderRecord) {
   return order.status === 0
 }
 
+function hasFinanceRecords(order: OrderRecord) {
+  return Number(order.receivedAmount || 0) > 0 || Number(order.refundedAmount || 0) > 0
+}
+
 function canDelete(order: OrderRecord) {
-  return order.status === 0 || order.status === 2
+  return (order.status === 0 || order.status === 2) && !hasFinanceRecords(order)
 }
 
 function canChangeStatus(order: OrderRecord) {
   return order.status === 0
+}
+
+function canComplete(order: OrderRecord) {
+  return order.status === 0 && order.approvalStatus !== 1 && order.approvalStatus !== 3
 }
 
 function onSaved() {
@@ -423,39 +451,72 @@ onMounted(() => {
                   <th class="align-center">数量</th>
                   <th class="align-right">金额</th>
                   <th>状态</th>
+                  <th>审批</th>
                   <th>下单时间</th>
                   <th>更新时间</th>
                   <th class="align-right action-head">操作</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="order in orderRows" :key="order.id" :class="`row-status--${order.status}`">
+                <tr
+                  v-for="order in orderRows"
+                  :key="order.id"
+                  :class="`row-status--${order.status}`"
+                >
                   <td class="number-text order-no" :title="order.orderNo">{{ order.orderNo }}</td>
-                  <td class="product-name" :title="order.productName">{{ order.productName }}</td>
+                  <td class="product-name" :title="displayProductTitle(order)">
+                    {{ displayProductName(order) }}
+                  </td>
                   <td class="number-text align-right">{{ formatMoney(order.unitPrice) }}</td>
                   <td class="number-text align-center">{{ order.quantity }}</td>
                   <td class="money-text align-right">{{ formatMoney(order.totalAmount) }}</td>
                   <td><StatusTag :status="order.status" :text="order.statusText" /></td>
+                  <td>
+                    <ApprovalTag :status="order.approvalStatus" :text="order.approvalStatusText" />
+                  </td>
                   <td class="number-text time-cell">{{ formatDateTime(order.createTime) }}</td>
                   <td class="number-text time-cell">{{ formatDateTime(order.updateTime) }}</td>
                   <td class="row-actions">
                     <t-button variant="text" size="small" @click="openDetail(order)">详情</t-button>
-                    <t-button v-if="canEdit(order)" variant="text" size="small" @click="openEditDialog(order)">
+                    <t-button
+                      v-if="canEdit(order)"
+                      variant="text"
+                      size="small"
+                      @click="openEditDialog(order)"
+                    >
                       <template #icon>
                         <EditIcon />
                       </template>
                       编辑
                     </t-button>
-                    <t-button v-if="canChangeStatus(order)" theme="success" variant="text" size="small" @click="openConfirm('complete', order)">
+                    <t-button
+                      v-if="canComplete(order)"
+                      theme="success"
+                      variant="text"
+                      size="small"
+                      @click="openConfirm('complete', order)"
+                    >
                       <template #icon>
                         <CheckCircleIcon />
                       </template>
                       完成
                     </t-button>
-                    <t-button v-if="canChangeStatus(order)" theme="warning" variant="text" size="small" @click="openConfirm('cancel', order)">
+                    <t-button
+                      v-if="canChangeStatus(order)"
+                      theme="warning"
+                      variant="text"
+                      size="small"
+                      @click="openConfirm('cancel', order)"
+                    >
                       取消订单
                     </t-button>
-                    <t-button v-if="canDelete(order)" theme="danger" variant="text" size="small" @click="openConfirm('delete', order)">
+                    <t-button
+                      v-if="canDelete(order)"
+                      theme="danger"
+                      variant="text"
+                      size="small"
+                      @click="openConfirm('delete', order)"
+                    >
                       <template #icon>
                         <DeleteIcon />
                       </template>
@@ -468,23 +529,60 @@ onMounted(() => {
           </div>
 
           <div class="mobile-list">
-            <article v-for="order in orderRows" :key="order.id" class="mobile-order" :class="`row-status--${order.status}`">
+            <article
+              v-for="order in orderRows"
+              :key="order.id"
+              class="mobile-order"
+              :class="`row-status--${order.status}`"
+            >
               <div class="mobile-order__head">
                 <span class="number-text">{{ order.orderNo }}</span>
-                <StatusTag :status="order.status" :text="order.statusText" />
+                <div class="mobile-order__tags">
+                  <StatusTag :status="order.status" :text="order.statusText" />
+                  <ApprovalTag :status="order.approvalStatus" :text="order.approvalStatusText" />
+                </div>
               </div>
-              <strong>{{ order.productName }}</strong>
+              <strong :title="displayProductTitle(order)">{{ displayProductName(order) }}</strong>
               <div class="mobile-order__meta">
-                <span>数量 <b class="number-text">{{ order.quantity }}</b></span>
+                <span
+                  >数量 <b class="number-text">{{ order.quantity }}</b></span
+                >
                 <span class="money-text">{{ formatMoney(order.totalAmount) }}</span>
               </div>
               <p class="number-text">{{ formatDateTime(order.createTime) }}</p>
               <div class="mobile-order__actions">
                 <t-button variant="text" size="small" @click="openDetail(order)">详情</t-button>
-                <t-button v-if="canEdit(order)" variant="text" size="small" @click="openEditDialog(order)">编辑</t-button>
-                <t-button v-if="canChangeStatus(order)" theme="success" variant="text" size="small" @click="openConfirm('complete', order)">完成</t-button>
-                <t-button v-if="canChangeStatus(order)" theme="warning" variant="text" size="small" @click="openConfirm('cancel', order)">取消</t-button>
-                <t-button v-if="canDelete(order)" theme="danger" variant="text" size="small" @click="openConfirm('delete', order)">删除</t-button>
+                <t-button
+                  v-if="canEdit(order)"
+                  variant="text"
+                  size="small"
+                  @click="openEditDialog(order)"
+                  >编辑</t-button
+                >
+                <t-button
+                  v-if="canComplete(order)"
+                  theme="success"
+                  variant="text"
+                  size="small"
+                  @click="openConfirm('complete', order)"
+                  >完成</t-button
+                >
+                <t-button
+                  v-if="canChangeStatus(order)"
+                  theme="warning"
+                  variant="text"
+                  size="small"
+                  @click="openConfirm('cancel', order)"
+                  >取消</t-button
+                >
+                <t-button
+                  v-if="canDelete(order)"
+                  theme="danger"
+                  variant="text"
+                  size="small"
+                  @click="openConfirm('delete', order)"
+                  >删除</t-button
+                >
               </div>
             </article>
           </div>
@@ -503,7 +601,12 @@ onMounted(() => {
       </div>
     </div>
 
-    <OrderFormDialog v-model:visible="formVisible" :mode="formMode" :order="editingOrder" @saved="onSaved" />
+    <OrderFormDialog
+      v-model:visible="formVisible"
+      :mode="formMode"
+      :order="editingOrder"
+      @saved="onSaved"
+    />
 
     <OrderDetailDrawer
       v-model:visible="detailVisible"
@@ -520,7 +623,11 @@ onMounted(() => {
       attach="body"
       :header="confirmConfig.header"
       width="420px"
-      :confirm-btn="{ content: confirmConfig.button, theme: confirmConfig.theme, loading: confirming }"
+      :confirm-btn="{
+        content: confirmConfig.button,
+        theme: confirmConfig.theme,
+        loading: confirming,
+      }"
       cancel-btn="取消"
       @confirm="runConfirmAction"
     >
@@ -528,7 +635,7 @@ onMounted(() => {
         <p>{{ confirmConfig.body }}</p>
         <div v-if="confirmConfig.summary" class="confirm-summary">
           <span class="number-text">{{ confirmConfig.summary.orderNo }}</span>
-          <strong>{{ confirmConfig.summary.productName }}</strong>
+          <strong>{{ displayProductName(confirmConfig.summary) }}</strong>
           <span class="money-text">{{ formatMoney(confirmConfig.summary.totalAmount) }}</span>
         </div>
       </div>
@@ -580,7 +687,8 @@ onMounted(() => {
 .toolbar-actions,
 .filter-actions,
 .row-actions,
-.mobile-order__actions {
+.mobile-order__actions,
+.mobile-order__tags {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -682,7 +790,7 @@ onMounted(() => {
 
 .orders-table {
   width: 100%;
-  min-width: 1610px;
+  min-width: 1720px;
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -717,7 +825,7 @@ onMounted(() => {
   bottom: 8px;
   left: 0;
   width: 3px;
-  content: "";
+  content: '';
   border-radius: 0 2px 2px 0;
 }
 
@@ -771,14 +879,19 @@ onMounted(() => {
 }
 
 .orders-table th:nth-child(7),
-.orders-table td:nth-child(7),
+.orders-table td:nth-child(7) {
+  width: 108px;
+}
+
 .orders-table th:nth-child(8),
-.orders-table td:nth-child(8) {
+.orders-table td:nth-child(8),
+.orders-table th:nth-child(9),
+.orders-table td:nth-child(9) {
   width: 168px;
 }
 
-.orders-table th:nth-child(9),
-.orders-table td:nth-child(9) {
+.orders-table th:nth-child(10),
+.orders-table td:nth-child(10) {
   width: 340px;
 }
 
@@ -940,7 +1053,7 @@ onMounted(() => {
     bottom: 10px;
     left: 0;
     width: 3px;
-    content: "";
+    content: '';
     border-radius: 0 2px 2px 0;
   }
 
@@ -950,6 +1063,11 @@ onMounted(() => {
     align-items: center;
     justify-content: space-between;
     gap: 10px;
+  }
+
+  .mobile-order__tags {
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 
   .mobile-order p {

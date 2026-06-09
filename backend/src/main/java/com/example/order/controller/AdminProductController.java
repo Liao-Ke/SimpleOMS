@@ -20,8 +20,9 @@ public class AdminProductController {
     public Result<PageResult<ProductVO>> listProducts(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int size,
-            @RequestParam(required = false) String keyword) {
-        return adminProductService.listProducts(page, size, keyword);
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String status) {
+        return adminProductService.listProducts(page, size, keyword, status);
     }
 
     @GetMapping("/{id}")
@@ -42,5 +43,10 @@ public class AdminProductController {
     @DeleteMapping("/{id}")
     public Result<?> deleteProduct(@PathVariable Long id) {
         return adminProductService.deleteProduct(id);
+    }
+
+    @PatchMapping("/{id}/status")
+    public Result<ProductVO> updateStatus(@PathVariable Long id, @Valid @RequestBody ProductStatusRequest request) {
+        return adminProductService.updateStatus(id, request);
     }
 }

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FindBugsFilter>
+    <!-- 当前暂无 suppressions；保留入口用于记录经确认的框架或 Lombok 误报。 -->
+</FindBugsFilter>
