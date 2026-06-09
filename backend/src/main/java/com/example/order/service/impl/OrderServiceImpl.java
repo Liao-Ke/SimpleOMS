@@ -19,6 +19,7 @@ import com.example.order.repository.CustomerRepository;
 import com.example.order.repository.OrderRepository;
 import com.example.order.repository.ProductRepository;
 import com.example.order.repository.UserRepository;
+import com.example.order.service.FinanceService;
 import com.example.order.service.InventoryService;
 import com.example.order.service.OrderService;
 import jakarta.persistence.criteria.Join;
@@ -52,6 +53,7 @@ public class OrderServiceImpl implements OrderService {
     private final CustomerRepository customerRepository;
     private final CustomerAddressRepository customerAddressRepository;
     private final InventoryService inventoryService;
+    private final FinanceService financeService;
 
     private record OrderAddressSnapshot(Customer customer, CustomerAddress address, String addressText) {
     }
@@ -284,6 +286,13 @@ public class OrderServiceImpl implements OrderService {
         vo.setOrderDiscountAmount(order.getOrderDiscountAmount() != null ? order.getOrderDiscountAmount() : MONEY_ZERO);
         vo.setConcessionAmount(order.getConcessionAmount() != null ? order.getConcessionAmount() : MONEY_ZERO);
         vo.setConcessionRate(order.getConcessionRate() != null ? order.getConcessionRate() : BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP));
+        FinanceSummaryVO financeSummary = financeService.calculateSummary(order);
+        vo.setReceivedAmount(financeSummary.getReceivedAmount());
+        vo.setRefundedAmount(financeSummary.getRefundedAmount());
+        vo.setNetReceivedAmount(financeSummary.getNetReceivedAmount());
+        vo.setUnpaidAmount(financeSummary.getUnpaidAmount());
+        vo.setPaymentStatus(financeSummary.getPaymentStatus());
+        vo.setPaymentStatusText(financeSummary.getPaymentStatusText());
         ApprovalStatusEnum approvalStatus = order.getApprovalStatus() != null ? order.getApprovalStatus() : ApprovalStatusEnum.NOT_REQUIRED;
         vo.setApprovalStatus(approvalStatus.getCode());
         vo.setApprovalStatusText(approvalStatus.getText());
@@ -912,6 +921,9 @@ public class OrderServiceImpl implements OrderService {
 
         if (order.getStatus() == OrderStatusEnum.DONE) {
             throw new BusinessException(409, "已完成订单不可删除");
+        }
+        if (financeService.hasFinanceRecords(id)) {
+            throw new BusinessException(409, "订单已有收退款记录，不能删除");
         }
 
         User operator = userRepository.findById(currentUserId).orElseThrow();

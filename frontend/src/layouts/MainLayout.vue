@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
-import { AddressBookIcon, ChevronLeftIcon, ChevronRightIcon, DataBaseIcon, FileIcon, LogoutIcon, ShopIcon, UserIcon, ViewListIcon } from 'tdesign-icons-vue-next'
+import { AddressBookIcon, BillIcon, ChevronLeftIcon, ChevronRightIcon, DataBaseIcon, FileIcon, LogoutIcon, ShopIcon, UserIcon, ViewListIcon } from 'tdesign-icons-vue-next'
 import { logoutApi } from '@/api/auth'
 import { clearAuth, getUser, isAdmin } from '@/stores/auth'
 
@@ -39,6 +39,7 @@ const menuItems: MenuItem[] = [
   { to: '/admin/inventory', icon: DataBaseIcon, label: '库存管理', adminOnly: true },
   { to: '/admin/users', icon: UserIcon, label: '用户管理', adminOnly: true },
   { to: '/admin/orders', icon: FileIcon, label: '全站订单', adminOnly: true },
+  { to: '/admin/receivables', icon: BillIcon, label: '应收管理', adminOnly: true },
 ]
 
 const visibleMenuItems = computed(() =>

@@ -40,6 +40,12 @@ public class OrderVO {
     private BigDecimal orderDiscountAmount;
     private BigDecimal concessionAmount;
     private BigDecimal concessionRate;
+    private BigDecimal receivedAmount;
+    private BigDecimal refundedAmount;
+    private BigDecimal netReceivedAmount;
+    private BigDecimal unpaidAmount;
+    private String paymentStatus;
+    private String paymentStatusText;
     private Integer approvalStatus;
     private String approvalStatusText;
     private String approvalReason;

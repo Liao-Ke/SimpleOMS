@@ -10,6 +10,7 @@ const props = defineProps<{
   order: OrderRecord | null
   loading?: boolean
   showApprovalActions?: boolean
+  showFinanceActions?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -20,6 +21,8 @@ const emit = defineEmits<{
   cancelOrder: [order: OrderRecord]
   approve: [order: OrderRecord]
   reject: [order: OrderRecord]
+  payment: [order: OrderRecord]
+  refund: [order: OrderRecord]
 }>()
 
 const drawerVisible = computed({
@@ -58,6 +61,15 @@ const orderItems = computed<OrderItemRecord[]>(() => {
 })
 
 const canApproveOrder = computed(() => props.showApprovalActions && props.order?.status === 0 && props.order.approvalStatus === 1)
+const canDeleteOrder = computed(() => {
+  const order = props.order
+  if (!order || (order.status !== 0 && order.status !== 2)) {
+    return false
+  }
+  return Number(order.receivedAmount || 0) <= 0 && Number(order.refundedAmount || 0) <= 0
+})
+const canRecordPayment = computed(() => props.showFinanceActions && !!props.order && props.order.status !== 2)
+const canRecordRefund = computed(() => props.showFinanceActions && Number(props.order?.netReceivedAmount || 0) > 0)
 const canCompleteOrder = computed(() => {
   if (props.order?.status !== 0) {
     return false
@@ -73,7 +85,14 @@ function formatPercent(value?: number | null) {
   return `${(Number(value || 0) * 100).toFixed(2)}%`
 }
 
-function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder' | 'approve' | 'reject') {
+function paymentStatusTheme(status?: string | null) {
+  if (status === 'PAID') return 'success'
+  if (status === 'PARTIAL') return 'warning'
+  if (status === 'OVERPAID') return 'danger'
+  return 'default'
+}
+
+function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder' | 'approve' | 'reject' | 'payment' | 'refund') {
   if (!props.order) {
     return
   }
@@ -88,6 +107,10 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder' | 'a
     emit('approve', props.order)
   } else if (type === 'reject') {
     emit('reject', props.order)
+  } else if (type === 'payment') {
+    emit('payment', props.order)
+  } else if (type === 'refund') {
+    emit('refund', props.order)
   } else {
     emit('cancelOrder', props.order)
   }
@@ -257,6 +280,34 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder' | 'a
         </section>
 
         <section class="detail-section">
+          <h3>财务汇总</h3>
+          <div class="finance-status">
+            <t-tag :theme="paymentStatusTheme(props.order.paymentStatus)" variant="light">
+              {{ props.order.paymentStatusText || '未收款' }}
+            </t-tag>
+            <span class="number-text">净收款 {{ formatMoney(props.order.netReceivedAmount ?? 0) }}</span>
+          </div>
+          <dl>
+            <div>
+              <dt>已收款</dt>
+              <dd class="money-text">{{ formatMoney(props.order.receivedAmount ?? 0) }}</dd>
+            </div>
+            <div>
+              <dt>已退款</dt>
+              <dd class="money-text">{{ formatMoney(props.order.refundedAmount ?? 0) }}</dd>
+            </div>
+            <div>
+              <dt>净收款</dt>
+              <dd class="money-text">{{ formatMoney(props.order.netReceivedAmount ?? 0) }}</dd>
+            </div>
+            <div>
+              <dt>未收金额</dt>
+              <dd class="money-text">{{ formatMoney(props.order.unpaidAmount ?? 0) }}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="detail-section">
           <h3>优惠审批</h3>
           <dl>
             <div>
@@ -310,15 +361,34 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder' | 'a
               <t-button theme="success" @click="emitWithOrder('approve')">审批通过</t-button>
               <t-button theme="danger" variant="outline" @click="emitWithOrder('reject')">审批拒绝</t-button>
             </template>
+            <template v-if="canRecordPayment || canRecordRefund">
+              <t-button v-if="canRecordPayment" theme="primary" variant="outline" @click="emitWithOrder('payment')">
+                收款登记
+              </t-button>
+              <t-button v-if="canRecordRefund" theme="warning" variant="outline" @click="emitWithOrder('refund')">
+                退款登记
+              </t-button>
+            </template>
             <t-button v-if="canCompleteOrder" theme="success" @click="emitWithOrder('complete')">标记完成</t-button>
             <t-button theme="warning" variant="outline" @click="emitWithOrder('cancelOrder')">取消订单</t-button>
-            <t-button theme="danger" variant="outline" @click="emitWithOrder('delete')">删除</t-button>
+            <t-button v-if="canDeleteOrder" theme="danger" variant="outline" @click="emitWithOrder('delete')">删除</t-button>
           </template>
           <template v-else-if="props.order.status === 2">
-            <t-button theme="danger" variant="outline" @click="emitWithOrder('delete')">删除</t-button>
+            <t-button v-if="canRecordRefund" theme="warning" variant="outline" @click="emitWithOrder('refund')">
+              退款登记
+            </t-button>
+            <t-button v-if="canDeleteOrder" theme="danger" variant="outline" @click="emitWithOrder('delete')">删除</t-button>
             <t-button variant="outline" @click="drawerVisible = false">关闭</t-button>
           </template>
-          <t-button v-else variant="outline" @click="drawerVisible = false">关闭</t-button>
+          <template v-else>
+            <t-button v-if="canRecordPayment || canRecordRefund" theme="primary" variant="outline" @click="emitWithOrder('payment')">
+              收款登记
+            </t-button>
+            <t-button v-if="canRecordRefund" theme="warning" variant="outline" @click="emitWithOrder('refund')">
+              退款登记
+            </t-button>
+            <t-button variant="outline" @click="drawerVisible = false">关闭</t-button>
+          </template>
         </div>
       </div>
     </t-loading>
@@ -390,6 +460,13 @@ function emitWithOrder(type: 'edit' | 'delete' | 'complete' | 'cancelOrder' | 'a
 .detail-amount {
   margin: 0;
   font-size: 28px;
+}
+
+.finance-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 
 .detail-address {

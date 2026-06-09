@@ -314,8 +314,12 @@ function canEdit(order: OrderRecord) {
   return order.status === 0
 }
 
+function hasFinanceRecords(order: OrderRecord) {
+  return Number(order.receivedAmount || 0) > 0 || Number(order.refundedAmount || 0) > 0
+}
+
 function canDelete(order: OrderRecord) {
-  return order.status === 0 || order.status === 2
+  return (order.status === 0 || order.status === 2) && !hasFinanceRecords(order)
 }
 
 function canChangeStatus(order: OrderRecord) {

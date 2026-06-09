@@ -10,6 +10,7 @@ import ProductListView from '@/views/admin/ProductListView.vue'
 import UserListView from '@/views/admin/UserListView.vue'
 import AdminOrderListView from '@/views/admin/AdminOrderListView.vue'
 import InventoryListView from '@/views/admin/InventoryListView.vue'
+import ReceivableListView from '@/views/admin/ReceivableListView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -64,6 +65,12 @@ const router = createRouter({
           name: 'admin-orders',
           component: AdminOrderListView,
           meta: { requiresAdmin: true, title: '全站订单' },
+        },
+        {
+          path: 'admin/receivables',
+          name: 'admin-receivables',
+          component: ReceivableListView,
+          meta: { requiresAdmin: true, title: '应收管理' },
         },
       ],
     },

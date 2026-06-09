@@ -12,10 +12,11 @@
 | V2.4 | 2026-06-08 | - | 实现订单多明细、明细商品快照和多商品库存联动 |
 | V2.5 | 2026-06-08 | - | 实现商品折扣、订单级优惠、优惠分摊和让利字段 |
 | V2.6 | 2026-06-08 | - | 实现固定阈值优惠审批基础接口 |
+| V2.7 | 2026-06-09 | - | 实现财务收退款与应收基础接口 |
 
 ---
 
-> **范围说明**：第 1-4 节描述当前已实现 API；第 5 节为 V2.0 目标接口规划。当前已实现客户与地址基础接口、负责人转移、订单客户地址快照、商品扩展字段、商品状态管理、成本脱敏、多明细订单商品快照、商品折扣、订单级优惠分摊、固定阈值优惠审批、库存三口径、入库、库存调整和库存流水；独立审批中心、支付、独立出库、退货、报表等接口仍为后续规划。
+> **范围说明**：第 1-4 节描述当前已实现 API；第 5 节为 V2.0 目标接口规划。当前已实现客户与地址基础接口、负责人转移、订单客户地址快照、商品扩展字段、商品状态管理、成本脱敏、多明细订单商品快照、商品折扣、订单级优惠分摊、固定阈值优惠审批、库存三口径、入库、库存调整、库存流水、收款、退款和应收基础查询；独立审批中心、完整财务对账、独立出库、退货、报表等接口仍为后续规划。
 
 ## 1. 通用规范
 
@@ -283,6 +284,12 @@
 | concessionAmount | decimal | 总让利金额，等于原始金额合计 - 最终总金额 |
 | concessionRate | decimal | 总让利比例，保留 4 位小数 |
 | totalAmount | decimal | 最终总金额 |
+| receivedAmount | decimal | 收款金额合计 |
+| refundedAmount | decimal | 退款金额合计 |
+| netReceivedAmount | decimal | 净收款金额，等于收款合计 - 退款合计 |
+| unpaidAmount | decimal | 未收金额，等于最终总金额 - 净收款金额，小于 0 时按 0 返回 |
+| paymentStatus | string | 支付状态：`UNPAID`、`PARTIAL`、`PAID`、`OVERPAID` |
+| paymentStatusText | string | 支付状态文案 |
 | approvalStatus | int | 审批状态：0 无需审批、1 待审批、2 已通过、3 已拒绝 |
 | approvalStatusText | string | 审批状态文案 |
 | approvalReason | string | 审批触发原因 |
@@ -571,6 +578,110 @@
 | remark | string | 备注 |
 | createTime | string | 创建时间 |
 
+### 2.7 财务基础模块
+
+#### 登记收款
+
+```http
+POST /api/orders/{id}/payments
+```
+
+仅 `ADMIN` 可用。已取消订单不能登记收款。
+
+请求体：
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| amount | decimal | 是 | 收款金额，必须大于 0 |
+| paymentMethod | string | 是 | 收款方式，最多 30 个字符 |
+| paymentNo | string | 否 | 收款流水号，最多 64 个字符；非空时全局唯一 |
+| remark | string | 否 | 备注，最多 500 个字符 |
+
+#### 查询订单收款记录
+
+```http
+GET /api/orders/{id}/payments
+```
+
+`ADMIN` 可查看任意订单；普通用户只能查看自己订单的收款记录。
+
+#### 登记退款
+
+```http
+POST /api/orders/{id}/refunds
+```
+
+仅 `ADMIN` 可用。退款金额不能超过当前净收款金额。
+
+请求体：
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| amount | decimal | 是 | 退款金额，必须大于 0 |
+| refundMethod | string | 是 | 退款方式，最多 30 个字符 |
+| refundNo | string | 否 | 退款流水号，最多 64 个字符；非空时全局唯一 |
+| reason | string | 否 | 退款原因，最多 255 个字符 |
+| remark | string | 否 | 备注，最多 500 个字符 |
+
+#### 查询订单退款记录
+
+```http
+GET /api/orders/{id}/refunds
+```
+
+`ADMIN` 可查看任意订单；普通用户只能查看自己订单的退款记录。
+
+#### 应收款查询
+
+```http
+GET /api/receivables
+```
+
+仅 `ADMIN` 可用，返回分页订单应收汇总。
+
+查询参数：
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| page | int | 否 | 页码，从 1 开始，默认 1 |
+| size | int | 否 | 每页条数，默认 10 |
+| customerId | long | 否 | 客户 ID |
+| keyword | string | 否 | 订单号、客户快照、商品快照或用户名模糊匹配 |
+
+#### 财务记录字段
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | long | 记录 ID |
+| orderId | long | 订单 ID |
+| orderNoSnapshot | string | 订单编号快照 |
+| customerId | long | 客户 ID，可为空 |
+| customerNameSnapshot | string | 客户名称快照 |
+| amount | decimal | 收款或退款金额 |
+| paymentMethod / refundMethod | string | 收款或退款方式 |
+| paymentNo / refundNo | string | 收款或退款流水号 |
+| reason | string | 退款原因，仅退款记录返回 |
+| operatorUserId | long | 操作人 ID |
+| operatorUsernameSnapshot | string | 操作人用户名快照 |
+| remark | string | 备注 |
+| createTime | string | 创建时间 |
+
+#### 应收记录字段
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| orderId / orderNo | long/string | 订单 ID 与编号 |
+| userId / username | long/string | 下单用户 |
+| customerId / customerNameSnapshot | long/string | 客户信息，可为空 |
+| orderStatus / orderStatusText | int/string | 当前订单状态 |
+| receivableAmount | decimal | 当前应收金额，取订单最终总金额 |
+| receivedAmount | decimal | 收款金额合计 |
+| refundedAmount | decimal | 退款金额合计 |
+| netReceivedAmount | decimal | 净收款金额 |
+| unpaidAmount | decimal | 未收金额 |
+| paymentStatus / paymentStatusText | string | 支付状态与文案 |
+| orderCreateTime / orderUpdateTime | string | 订单创建与更新时间 |
+
 ## 3. 当前分页响应
 
 分页接口返回：
@@ -593,13 +704,13 @@
 | 401 | 未登录、token 过期、token 无效、用户名或密码错误 |
 | 403 | 订单不属于当前用户、非管理员访问管理员接口、用户已禁用 |
 | 404 | 订单不存在、产品不存在或用户不存在 |
-| 409 | 订单状态不允许、产品库存不足、实际库存不足、实际库存小于占用库存、商品不可下单、产品已被订单引用、商品编号重复、用户名重复、自我禁用或自我降权 |
+| 409 | 订单状态不允许、产品库存不足、实际库存不足、实际库存小于占用库存、商品不可下单、产品已被订单引用、商品编号重复、用户名重复、自我禁用或自我降权、已取消订单登记收款、退款超过净收款、收款/退款流水号重复、已有财务记录的订单删除 |
 
 前端应统一拦截 `401` 并跳转登录页；其他错误根据 `message` 展示。
 
 ## 5. V2.0 目标接口规划
 
-下表为客户中心目标接口规划。客户与地址基础接口已在第 2.5 节实现，库存基础接口已在第 2.6 节实现，其余接口仍未实现。
+下表为客户中心目标接口规划。客户与地址基础接口已在第 2.5 节实现，库存基础接口已在第 2.6 节实现，财务收退款与应收基础接口已在第 2.7 节实现，其余接口仍未实现。
 
 ### 5.1 客户与地址
 
@@ -663,7 +774,7 @@
 | POST | `/orders/{id}/refunds` | 登记退款 |
 | GET | `/orders/{id}/refunds` | 查询订单退款记录 |
 | GET | `/receivables` | 应收款查询 |
-| POST | `/orders/{id}/amount-adjustments` | 申请售后金额调整 |
+| POST | `/orders/{id}/amount-adjustments` | 申请售后金额调整，规划中 |
 
 ### 5.6 出库、交付与售后
 

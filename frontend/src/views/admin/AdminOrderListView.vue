@@ -4,7 +4,9 @@ import { MessagePlugin } from 'tdesign-vue-next'
 import {
   CheckCircleIcon,
   DeleteIcon,
+  MoneyIcon,
   RefreshIcon,
+  RollbackIcon,
   SearchIcon,
   ViewListIcon,
 } from 'tdesign-icons-vue-next'
@@ -15,14 +17,17 @@ import {
   getAllOrders,
   getOrderApi,
 } from '@/api/orders'
-import type { OrderRecord, OrderStatus, PageResult } from '@/api/types'
+import { createPaymentApi, createRefundApi } from '@/api/finance'
+import type { OrderRecord, OrderStatus, PageResult, PaymentCreatePayload, RefundCreatePayload } from '@/api/types'
 import { ApiBusinessError } from '@/api/types'
 import ApprovalTag from '@/components/ApprovalTag.vue'
+import FinanceRecordDialog from '@/components/FinanceRecordDialog.vue'
 import OrderDetailDrawer from '@/components/OrderDetailDrawer.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import { formatDateRangeValue, formatDateTime, formatMoney } from '@/utils/format'
 
 type ConfirmAction = 'delete' | 'complete' | 'cancel' | 'approve' | 'reject'
+type FinanceMode = 'payment' | 'refund'
 type CompatibleOrderPage = Partial<PageResult<OrderRecord>> & {
   records?: OrderRecord[]
   content?: OrderRecord[]
@@ -75,6 +80,10 @@ const confirmVisible = ref(false)
 const confirmAction = ref<ConfirmAction>('delete')
 const confirming = ref(false)
 const activeOrder = ref<OrderRecord | null>(null)
+const financeVisible = ref(false)
+const financeMode = ref<FinanceMode>('payment')
+const financeSubmitting = ref(false)
+const financeOrder = ref<OrderRecord | null>(null)
 
 const statusOptions = [
   { label: '全部状态', value: '' },
@@ -277,6 +286,55 @@ function openConfirm(action: ConfirmAction, order: OrderRecord) {
   confirmVisible.value = true
 }
 
+function openFinanceDialog(mode: FinanceMode, order: OrderRecord) {
+  financeMode.value = mode
+  financeOrder.value = order
+  financeVisible.value = true
+}
+
+async function refreshDetailOrder(orderId: number) {
+  if (!detailVisible.value || detailOrder.value?.id !== orderId) {
+    return
+  }
+
+  detailLoading.value = true
+  try {
+    detailOrder.value = await getOrderApi(orderId)
+  } catch (error) {
+    handleActionError(error)
+  } finally {
+    detailLoading.value = false
+  }
+}
+
+async function submitFinanceRecord(payload: PaymentCreatePayload | RefundCreatePayload) {
+  const order = financeOrder.value
+
+  if (!order) {
+    return
+  }
+
+  financeSubmitting.value = true
+
+  try {
+    if (financeMode.value === 'payment') {
+      await createPaymentApi(order.id, payload as PaymentCreatePayload)
+      MessagePlugin.success('收款登记成功')
+    } else {
+      await createRefundApi(order.id, payload as RefundCreatePayload)
+      MessagePlugin.success('退款登记成功')
+    }
+
+    financeVisible.value = false
+    await fetchOrders({ keepPage: true })
+    await refreshDetailOrder(order.id)
+  } catch (error) {
+    handleActionError(error)
+  } finally {
+    financeSubmitting.value = false
+  }
+}
+
 async function runConfirmAction() {
   const order = activeOrder.value
 
@@ -330,8 +388,12 @@ function handleActionError(error: unknown) {
   MessagePlugin.error(message)
 }
 
+function hasFinanceRecords(order: OrderRecord) {
+  return Number(order.receivedAmount || 0) > 0 || Number(order.refundedAmount || 0) > 0
+}
+
 function canDelete(order: OrderRecord) {
-  return order.status === 0 || order.status === 2
+  return (order.status === 0 || order.status === 2) && !hasFinanceRecords(order)
 }
 
 function canChangeStatus(order: OrderRecord) {
@@ -344,6 +406,21 @@ function canComplete(order: OrderRecord) {
 
 function canApprove(order: OrderRecord) {
   return order.status === 0 && order.approvalStatus === 1
+}
+
+function canRecordPayment(order: OrderRecord) {
+  return order.status !== 2
+}
+
+function canRecordRefund(order: OrderRecord) {
+  return Number(order.netReceivedAmount || 0) > 0
+}
+
+function paymentStatusTheme(status?: string | null) {
+  if (status === 'PAID') return 'success'
+  if (status === 'PARTIAL') return 'warning'
+  if (status === 'OVERPAID') return 'danger'
+  return 'default'
 }
 
 onMounted(() => {
@@ -477,6 +554,7 @@ onMounted(() => {
                   <th class="align-right">单价</th>
                   <th class="align-center">数量</th>
                   <th class="align-right">金额</th>
+                  <th>回款</th>
                   <th>状态</th>
                   <th>审批</th>
                   <th>下单时间</th>
@@ -492,12 +570,32 @@ onMounted(() => {
                   <td class="number-text align-right">{{ formatMoney(order.unitPrice) }}</td>
                   <td class="number-text align-center">{{ order.quantity }}</td>
                   <td class="money-text align-right">{{ formatMoney(order.totalAmount) }}</td>
+                  <td>
+                    <div class="payment-cell">
+                      <t-tag size="small" :theme="paymentStatusTheme(order.paymentStatus)" variant="light">
+                        {{ order.paymentStatusText || '未收款' }}
+                      </t-tag>
+                      <span class="money-text">{{ formatMoney(order.unpaidAmount ?? 0) }}</span>
+                    </div>
+                  </td>
                   <td><StatusTag :status="order.status" :text="order.statusText" /></td>
                   <td><ApprovalTag :status="order.approvalStatus" :text="order.approvalStatusText" /></td>
                   <td class="number-text time-cell">{{ formatDateTime(order.createTime) }}</td>
                   <td class="number-text time-cell">{{ formatDateTime(order.updateTime) }}</td>
                   <td class="row-actions">
                     <t-button variant="text" size="small" @click="openDetail(order)">详情</t-button>
+                    <t-button v-if="canRecordPayment(order)" theme="primary" variant="text" size="small" @click="openFinanceDialog('payment', order)">
+                      <template #icon>
+                        <MoneyIcon />
+                      </template>
+                      收款
+                    </t-button>
+                    <t-button v-if="canRecordRefund(order)" theme="warning" variant="text" size="small" @click="openFinanceDialog('refund', order)">
+                      <template #icon>
+                        <RollbackIcon />
+                      </template>
+                      退款
+                    </t-button>
                     <t-button v-if="canComplete(order)" theme="success" variant="text" size="small" @click="openConfirm('complete', order)">
                       <template #icon>
                         <CheckCircleIcon />
@@ -540,9 +638,17 @@ onMounted(() => {
                 <span>数量 <b class="number-text">{{ order.quantity }}</b></span>
                 <span class="money-text">{{ formatMoney(order.totalAmount) }}</span>
               </div>
+              <div class="mobile-order__finance">
+                <t-tag size="small" :theme="paymentStatusTheme(order.paymentStatus)" variant="light">
+                  {{ order.paymentStatusText || '未收款' }}
+                </t-tag>
+                <span>未收 <b class="money-text">{{ formatMoney(order.unpaidAmount ?? 0) }}</b></span>
+              </div>
               <p class="number-text">{{ formatDateTime(order.createTime) }}</p>
               <div class="mobile-order__actions">
                 <t-button variant="text" size="small" @click="openDetail(order)">详情</t-button>
+                <t-button v-if="canRecordPayment(order)" theme="primary" variant="text" size="small" @click="openFinanceDialog('payment', order)">收款</t-button>
+                <t-button v-if="canRecordRefund(order)" theme="warning" variant="text" size="small" @click="openFinanceDialog('refund', order)">退款</t-button>
                 <t-button v-if="canComplete(order)" theme="success" variant="text" size="small" @click="openConfirm('complete', order)">完成</t-button>
                 <t-button v-if="canApprove(order)" theme="success" variant="text" size="small" @click="openConfirm('approve', order)">审批通过</t-button>
                 <t-button v-if="canApprove(order)" theme="danger" variant="text" size="small" @click="openConfirm('reject', order)">审批拒绝</t-button>
@@ -571,11 +677,22 @@ onMounted(() => {
       :order="detailOrder"
       :loading="detailLoading"
       show-approval-actions
+      show-finance-actions
       @delete="openConfirm('delete', $event)"
       @complete="openConfirm('complete', $event)"
       @cancel-order="openConfirm('cancel', $event)"
       @approve="openConfirm('approve', $event)"
       @reject="openConfirm('reject', $event)"
+      @payment="openFinanceDialog('payment', $event)"
+      @refund="openFinanceDialog('refund', $event)"
+    />
+
+    <FinanceRecordDialog
+      v-model:visible="financeVisible"
+      :mode="financeMode"
+      :order="financeOrder"
+      :submitting="financeSubmitting"
+      @submit="submitFinanceRecord"
     />
 
     <t-dialog
@@ -752,7 +869,7 @@ onMounted(() => {
 
 .orders-table {
   width: 100%;
-  min-width: 1900px;
+  min-width: 2140px;
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -842,7 +959,7 @@ onMounted(() => {
 
 .orders-table th:nth-child(7),
 .orders-table td:nth-child(7) {
-  width: 108px;
+  width: 136px;
 }
 
 .orders-table th:nth-child(8),
@@ -851,15 +968,20 @@ onMounted(() => {
 }
 
 .orders-table th:nth-child(9),
-.orders-table td:nth-child(9),
+.orders-table td:nth-child(9) {
+  width: 108px;
+}
+
 .orders-table th:nth-child(10),
-.orders-table td:nth-child(10) {
+.orders-table td:nth-child(10),
+.orders-table th:nth-child(11),
+.orders-table td:nth-child(11) {
   width: 168px;
 }
 
-.orders-table th:nth-child(11),
-.orders-table td:nth-child(11) {
-  width: 420px;
+.orders-table th:nth-child(12),
+.orders-table td:nth-child(12) {
+  width: 540px;
 }
 
 .align-right {
@@ -882,7 +1004,7 @@ onMounted(() => {
 .row-actions {
   justify-content: flex-end;
   flex-wrap: nowrap;
-  min-width: 420px;
+  min-width: 540px;
   white-space: nowrap;
 }
 
@@ -899,6 +1021,17 @@ onMounted(() => {
 
 .mobile-list {
   display: none;
+}
+
+.payment-cell {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.payment-cell .money-text {
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .empty-state {
@@ -957,6 +1090,15 @@ onMounted(() => {
 
 .mobile-order__user {
   color: var(--oms-text-muted);
+  font-size: 13px;
+}
+
+.mobile-order__finance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--oms-text-secondary);
   font-size: 13px;
 }
 

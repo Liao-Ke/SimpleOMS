@@ -282,6 +282,7 @@ export interface CustomerAddressPayload {
 
 export type OrderStatus = 0 | 1 | 2
 export type ApprovalStatus = 0 | 1 | 2 | 3
+export type PaymentStatus = 'UNPAID' | 'PARTIAL' | 'PAID' | 'OVERPAID'
 
 export interface OrderItemRecord {
   id?: number
@@ -338,6 +339,12 @@ export interface OrderRecord {
   orderDiscountAmount?: number
   concessionAmount?: number
   concessionRate?: number
+  receivedAmount?: number
+  refundedAmount?: number
+  netReceivedAmount?: number
+  unpaidAmount?: number
+  paymentStatus?: PaymentStatus
+  paymentStatusText?: string
   approvalStatus?: ApprovalStatus
   approvalStatusText?: string
   approvalReason?: string
@@ -350,6 +357,66 @@ export interface OrderRecord {
   statusText: string
   createTime: string
   updateTime: string
+}
+
+export interface FinanceSummary {
+  receivedAmount: number
+  refundedAmount: number
+  netReceivedAmount: number
+  unpaidAmount: number
+  paymentStatus: PaymentStatus
+  paymentStatusText: string
+}
+
+export interface PaymentRecord {
+  id: number
+  orderId: number
+  orderNoSnapshot: string
+  customerId?: number | null
+  customerNameSnapshot?: string | null
+  amount: number
+  paymentMethod: string
+  paymentNo?: string | null
+  operatorUserId?: number | null
+  operatorUsernameSnapshot?: string | null
+  remark?: string | null
+  createTime: string
+}
+
+export interface RefundRecord {
+  id: number
+  orderId: number
+  orderNoSnapshot: string
+  customerId?: number | null
+  customerNameSnapshot?: string | null
+  amount: number
+  refundMethod: string
+  refundNo?: string | null
+  reason?: string | null
+  operatorUserId?: number | null
+  operatorUsernameSnapshot?: string | null
+  remark?: string | null
+  createTime: string
+}
+
+export interface ReceivableRecord {
+  orderId: number
+  orderNo: string
+  userId: number
+  username: string
+  customerId?: number | null
+  customerNameSnapshot?: string | null
+  orderStatus: OrderStatus
+  orderStatusText: string
+  receivableAmount: number
+  receivedAmount: number
+  refundedAmount: number
+  netReceivedAmount: number
+  unpaidAmount: number
+  paymentStatus: PaymentStatus
+  paymentStatusText: string
+  orderCreateTime: string
+  orderUpdateTime: string
 }
 
 export interface PageResult<T> {
@@ -403,6 +470,28 @@ export interface OrderStatusPayload {
 export interface OrderApprovalPayload {
   action: 'APPROVE' | 'REJECT'
   remark?: string
+}
+
+export interface PaymentCreatePayload {
+  amount: number
+  paymentMethod: string
+  paymentNo?: string
+  remark?: string
+}
+
+export interface RefundCreatePayload {
+  amount: number
+  refundMethod: string
+  refundNo?: string
+  reason?: string
+  remark?: string
+}
+
+export interface ReceivableQueryParams {
+  page?: number
+  size?: number
+  customerId?: number
+  keyword?: string
 }
 
 export class ApiBusinessError extends Error {
