@@ -6,7 +6,8 @@
 
 ## 修改范围
 
-- 新增 `docs/landing.html`，基于 Kami `landing-page.html` 模板填充内容。
+- 新增 `docs/index.html`（原 `docs/landing.html`），基于 Kami `landing-page.html` 模板填充内容。
+- 新增 `docs/.nojekyll`，禁用 GitHub Pages 的 Jekyll 处理。
 - 复用 `docs/images/` 下的五张管理界面截图作为 Gallery 轮播素材。
 
 ## 核心实现
@@ -22,13 +23,15 @@
 
 ## 影响范围
 
-- 仅新增静态页面文件 `docs/landing.html`，不改变前后端业务代码。
+- 新增 `docs/index.html` 和 `docs/.nojekyll`，不改变前后端业务代码。
 - 截图沿用已有 `docs/images/readme-*.png`，不新增图片资源。
+- canonical 和 og:url 指向 `https://liao-ke.github.io/SimpleOMS/`。
 
 ## 验证方式
 
 - `python3 scripts/build.py landing-page` 通过验证。
-- `grep -n '{{' docs/landing.html` 确认无遗留模板占位符。
+- `grep -n '{{' docs/index.html` 确认无遗留模板占位符。
+- 部署到 GitHub Pages：仓库 Settings → Pages → Source: main, `/docs`。
 
 ## 已知限制
 
